@@ -12,9 +12,11 @@ const {
   deleteMaterial,
 } = require('../controllers/materialController');
 const { authenticate, authorize } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { material } = require('../validators');
 
 router.post('/', authenticate, upload.single('file'), uploadMaterial);
-router.get('/', authenticate, searchMaterials);
+router.get('/', authenticate, validate(material.search, 'query'), searchMaterials);
 router.get('/my-materials', authenticate, getMyMaterials);
 router.get('/pending', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), getPendingMaterials);
 router.get('/:id', authenticate, getMaterialById);

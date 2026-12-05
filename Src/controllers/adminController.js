@@ -1,3 +1,15 @@
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const resolveSchoolId = async (value) => {
+  if (!value || typeof value !== 'string') return null;
+
+  const or = [{ shortName: value }, { slug: value }];
+  if (UUID_PATTERN.test(value)) or.push({ id: value });
+
+  const school = await prisma.school.findFirst({ where: { OR: or }, select: { id: true } });
+  return school?.id || null;
+};
+
 exports.getDashboardStats = async (req, res) => {
   try {
     if (req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
@@ -29,7 +41,7 @@ exports.getDashboardStats = async (req, res) => {
         category: true,
         status: true,
         createdAt: true,
-        student: { select: { name: true, school: true } },
+        student: { select: { name: true, school: { select: { id: true, name: true, shortName: true } } } },
         artisan: { select: { name: true } }
       }
     });
@@ -61,7 +73,13 @@ exports.getAllStudents = async (req, res) => {
     const skip = (currentPage - 1) * pageLimit;
 
     const where = { role: 'STUDENT' };
-    if (school) where.school = school;
+    if (school) {
+      const schoolId = await resolveSchoolId(school);
+      if (!schoolId) {
+        return res.status(400).json({ message: 'Unknown school.' });
+      }
+      where.schoolId = schoolId;
+    }
 
     const [students, total] = await Promise.all([
       prisma.user.findMany({
@@ -71,7 +89,8 @@ exports.getAllStudents = async (req, res) => {
           phone: true,
           name: true,
           email: true,
-          school: true,
+          school: { select: { id: true, name: true, shortName: true } },
+          schoolId: true,
           department: true,
           studentId: true,
           isVerified: true,
@@ -111,7 +130,13 @@ exports.getAllArtisans = async (req, res) => {
     const where = {};
     if (status === 'verified') where.isVerified = true;
     if (status === 'pending') where.isVerified = false;
-    if (school) where.schools = { has: school };
+    if (school) {
+      const schoolId = await resolveSchoolId(school);
+      if (!schoolId) {
+        return res.status(400).json({ message: 'Unknown school.' });
+      }
+      where.schools = { some: { id: schoolId } };
+    }
 
     const [artisans, total] = await Promise.all([
       prisma.artisan.findMany({
@@ -121,7 +146,7 @@ exports.getAllArtisans = async (req, res) => {
           name: true,
           phone: true,
           skills: true,
-          schools: true,
+          schools: { select: { id: true, name: true, shortName: true } },
           location: true,
           isVerified: true,
           rating: true,
@@ -164,7 +189,7 @@ exports.verifyArtisan = async (req, res) => {
         name: true,
         phone: true,
         isVerified: true,
-        schools: true,
+        schools: { select: { id: true, name: true, shortName: true } },
       }
     });
 

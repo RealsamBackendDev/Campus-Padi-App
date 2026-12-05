@@ -9,8 +9,10 @@ const {
   leaveSquad,
 } = require('../controllers/resitSquadController');
 const { authenticate } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { resitSquad } = require('../validators');
 
-router.post('/', authenticate, createSquad);
+router.post('/', authenticate, validate(resitSquad.create), createSquad);
 router.get('/', authenticate, searchSquads);
 router.get('/my-squads', authenticate, getMySquads);
 router.get('/:id', authenticate, getSquadById);

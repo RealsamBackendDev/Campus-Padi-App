@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 
-const authenticate = async (req, res, next) => {
+exports.authenticate = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
     
@@ -21,7 +21,7 @@ const authenticate = async (req, res, next) => {
   }
 };
 
-const authorize = (...roles) => {
+exports.authorize = (...roles) => {
   return (req, res, next) => {
     if (!roles.includes(req.user.role)) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
@@ -30,4 +30,3 @@ const authorize = (...roles) => {
   };
 };
 
-module.exports = { authenticate, authorize };

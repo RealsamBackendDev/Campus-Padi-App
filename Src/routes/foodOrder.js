@@ -8,8 +8,10 @@ const {
   getStudentSpecials,
 } = require('../controllers/foodOrderController');
 const { authenticate } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { foodOrder } = require('../validators');
 
-router.post('/', authenticate, createFoodOrder);
+router.post('/', authenticate, validate(foodOrder.create), createFoodOrder);
 router.get('/my-orders', authenticate, getMyFoodOrders);
 router.get('/specials', authenticate, getStudentSpecials);
 router.get('/vendor/:vendorId', authenticate, getVendorOrders);

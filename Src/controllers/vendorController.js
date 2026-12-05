@@ -1,14 +1,15 @@
+const SCHOOL_SELECT = { id: true, name: true, shortName: true };
+
+const isAdmin = (user) => user.role === 'ADMIN' || user.role === 'SUPER_ADMIN';
+
+const ownsVendor = (user, vendor) => isAdmin(user) || vendor.ownerId === user.id;
+
 exports.registerVendor = async (req, res) => {
   try {
-    const { name, phone, email, school, location, address, openingTime, closingTime } = req.body;
+    const { name, phone, email, location, address, openingTime, closingTime } = req.body;
 
-    if (!name || !phone || !school || !location) {
-      return res.status(400).json({ message: 'Name, phone, school, and location are required.' });
-    }
-
-    const validSchools = ['UI', 'POLY_IBADAN', 'LEAD_CITY', 'LAUTECH'];
-    if (!validSchools.includes(school)) {
-      return res.status(400).json({ message: 'Invalid school.' });
+    if (!name || !phone || !location) {
+      return res.status(400).json({ message: 'Name, phone, and location are required.' });
     }
 
     const existingVendor = await prisma.vendor.findUnique({ where: { phone } });
@@ -18,22 +19,26 @@ exports.registerVendor = async (req, res) => {
 
     const vendor = await prisma.vendor.create({
       data: {
+        ownerId: req.user.id,
         name,
         phone,
-        email,
-        school,
+        email: email || null,
+        schoolId: req.user.schoolId,
         location,
-        address,
-        openingTime,
-        closingTime,
+        address: address || null,
+        openingTime: openingTime || null,
+        closingTime: closingTime || null,
+        isOpen: true,
         isVerified: false,
       },
       select: {
         id: true,
         name: true,
         phone: true,
-        school: true,
+        schoolId: true,
+        school: { select: SCHOOL_SELECT },
         location: true,
+        isOpen: true,
         isVerified: true,
         createdAt: true,
       },
@@ -51,14 +56,13 @@ exports.registerVendor = async (req, res) => {
 exports.getVendors = async (req, res) => {
   try {
     const { location, page, limit } = req.query;
-    const studentSchool = req.user?.school;
 
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
     const skip = (currentPage - 1) * pageLimit;
 
     const where = {
-      school: studentSchool,
+      schoolId: req.user.schoolId,
       isVerified: true,
       isOpen: true,
     };
@@ -77,12 +81,14 @@ exports.getVendors = async (req, res) => {
           id: true,
           name: true,
           phone: true,
-          school: true,
+          schoolId: true,
+          school: { select: SCHOOL_SELECT },
           location: true,
           address: true,
           openingTime: true,
           closingTime: true,
           logoUrl: true,
+          isOpen: true,
           rating: true,
           reviewCount: true,
           createdAt: true,
@@ -120,15 +126,16 @@ exports.getVendorById = async (req, res) => {
         name: true,
         phone: true,
         email: true,
-        school: true,
+        schoolId: true,
+        school: { select: SCHOOL_SELECT },
         location: true,
         address: true,
         openingTime: true,
         closingTime: true,
         logoUrl: true,
+        isOpen: true,
         rating: true,
         reviewCount: true,
-        isOpen: true,
         createdAt: true,
         menuItems: {
           where: { isAvailable: true },
@@ -150,7 +157,7 @@ exports.getVendorById = async (req, res) => {
       return res.status(404).json({ message: 'Vendor not found.' });
     }
 
-    if (vendor.school !== req.user.school && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+    if (vendor.schoolId !== req.user.schoolId && !isAdmin(req.user)) {
       return res.status(403).json({ message: 'This vendor is not available for your school.' });
     }
 
@@ -165,7 +172,7 @@ exports.getVendorById = async (req, res) => {
 
 exports.verifyVendor = async (req, res) => {
   try {
-    if (req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+    if (!isAdmin(req.user)) {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
 
@@ -191,6 +198,57 @@ exports.verifyVendor = async (req, res) => {
   }
 };
 
+exports.updateVendorSettings = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isOpen, logoUrl, description, openingTime, closingTime } = req.body;
+
+    const vendor = await prisma.vendor.findUnique({
+      where: { id },
+      select: { id: true, ownerId: true },
+    });
+
+    if (!vendor) {
+      return res.status(404).json({ message: 'Vendor not found.' });
+    }
+
+    if (!ownsVendor(req.user, vendor)) {
+      return res.status(403).json({ message: 'You can only update your own vendor profile.' });
+    }
+
+    if (isOpen !== undefined && typeof isOpen !== 'boolean') {
+      return res.status(400).json({ message: 'isOpen must be a boolean.' });
+    }
+
+    const updated = await prisma.vendor.update({
+      where: { id },
+      data: {
+        ...(isOpen !== undefined && { isOpen }),
+        ...(logoUrl !== undefined && { logoUrl }),
+        ...(description !== undefined && { description }),
+        ...(openingTime !== undefined && { openingTime }),
+        ...(closingTime !== undefined && { closingTime }),
+      },
+      select: {
+        id: true,
+        name: true,
+        isOpen: true,
+        logoUrl: true,
+        description: true,
+        openingTime: true,
+        closingTime: true,
+      },
+    });
+
+    res.json({
+      message: `Vendor settings updated.`,
+      data: updated,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Error updating vendor settings', error: error.message });
+  }
+};
+
 exports.toggleOpenStatus = async (req, res) => {
   try {
     const { id } = req.params;
@@ -200,7 +258,20 @@ exports.toggleOpenStatus = async (req, res) => {
       return res.status(400).json({ message: 'isOpen must be a boolean.' });
     }
 
-    const vendor = await prisma.vendor.update({
+    const vendor = await prisma.vendor.findUnique({
+      where: { id },
+      select: { id: true, ownerId: true },
+    });
+
+    if (!vendor) {
+      return res.status(404).json({ message: 'Vendor not found.' });
+    }
+
+    if (!ownsVendor(req.user, vendor)) {
+      return res.status(403).json({ message: 'You can only change your own vendor status.' });
+    }
+
+    const updated = await prisma.vendor.update({
       where: { id },
       data: { isOpen },
       select: {
@@ -212,9 +283,10 @@ exports.toggleOpenStatus = async (req, res) => {
 
     res.json({
       message: `Vendor is now ${isOpen ? 'open' : 'closed'}.`,
-      data: vendor,
+      data: updated,
     });
   } catch (error) {
     res.status(500).json({ message: 'Error updating vendor status', error: error.message });
   }
 };
+

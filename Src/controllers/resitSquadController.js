@@ -2,7 +2,7 @@ exports.createSquad = async (req, res) => {
   try {
     const { courseCode, department, level, maxMembers, description } = req.body;
     const createdById = req.user.id;
-    const school = req.user.school;
+    const schoolId = req.user.schoolId;
 
     if (!courseCode || !department || !level || !maxMembers) {
       return res.status(400).json({ message: 'Course code, department, level, and max members are required.' });
@@ -17,7 +17,7 @@ exports.createSquad = async (req, res) => {
         courseCode: courseCode.toUpperCase(),
         department,
         level,
-        school,
+        schoolId,
         maxMembers: parseInt(maxMembers),
         description: description || null,
         createdById,
@@ -34,7 +34,8 @@ exports.createSquad = async (req, res) => {
         createdBy: {
           select: {
             name: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
           },
         },
       },
@@ -59,14 +60,14 @@ exports.createSquad = async (req, res) => {
 exports.searchSquads = async (req, res) => {
   try {
     const { courseCode, department, level, page, limit } = req.query;
-    const studentSchool = req.user?.school;
+    const studentSchool = req.user?.schoolId;
 
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
     const skip = (currentPage - 1) * pageLimit;
 
     const where = {
-      school: studentSchool,
+      schoolId: studentSchool,
       status: 'OPEN',
     };
 
@@ -101,7 +102,8 @@ exports.searchSquads = async (req, res) => {
           createdBy: {
             select: {
               name: true,
-              school: true,
+              school: { select: { id: true, name: true, shortName: true } },
+              schoolId: true,
             },
           },
           _count: {
@@ -141,7 +143,8 @@ exports.getSquadById = async (req, res) => {
         courseCode: true,
         department: true,
         level: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         maxMembers: true,
         description: true,
         status: true,
@@ -151,7 +154,8 @@ exports.getSquadById = async (req, res) => {
             id: true,
             name: true,
             phone: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
           },
         },
         members: {
@@ -173,7 +177,7 @@ exports.getSquadById = async (req, res) => {
       return res.status(404).json({ message: 'Squad not found.' });
     }
 
-    if (squad.school !== req.user.school && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+    if (squad.schoolId !== req.user.schoolId && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ message: 'This squad is not available for your school.' });
     }
 
@@ -206,7 +210,7 @@ exports.joinSquad = async (req, res) => {
       return res.status(400).json({ message: 'This squad is no longer accepting members.' });
     }
 
-    if (squad.school !== req.user.school) {
+    if (squad.schoolId !== req.user.schoolId) {
       return res.status(403).json({ message: 'This squad is not available for your school.' });
     }
 

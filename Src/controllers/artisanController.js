@@ -1,24 +1,52 @@
+const SCHOOL_SELECT = { id: true, name: true, shortName: true };
+
+const isAdmin = (user) => user.role === 'ADMIN' || user.role === 'SUPER_ADMIN';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const resolveSchools = async (values) => {
+  const schools = [];
+
+  for (const value of values) {
+    if (typeof value !== 'string' || !value.trim()) return null;
+
+    const or = [{ shortName: value }, { slug: value }];
+    if (UUID_PATTERN.test(value)) or.push({ id: value });
+
+    const school = await prisma.school.findFirst({
+      where: { isActive: true, OR: or },
+      select: { id: true },
+    });
+
+    if (!school) return null;
+    if (!schools.some((s) => s.id === school.id)) schools.push(school);
+  }
+
+  return schools;
+};
+
 exports.registerArtisan = async (req, res) => {
   try {
-    const { name, phone, email, skills, schools, location, address, bio } = req.body;
+    const { name, phone, email, skills, location, address, bio } = req.body;
+    const schoolValues = req.body.schoolIds || req.body.schools;
 
-    if (!name || !phone || !skills || !schools || !location) {
-      return res.status(400).json({ message: 'Name, phone, skills, schools, and location are required.' });
+    if (!name || !phone || !skills || !schoolValues || !location) {
+      return res
+        .status(400)
+        .json({ message: 'Name, phone, skills, schoolIds, and location are required.' });
     }
 
     if (!Array.isArray(skills) || skills.length === 0) {
       return res.status(400).json({ message: 'Skills must be a non-empty array.' });
     }
 
-    if (!Array.isArray(schools) || schools.length === 0) {
-      return res.status(400).json({ message: 'Schools must be a non-empty array.' });
+    if (!Array.isArray(schoolValues) || schoolValues.length === 0) {
+      return res.status(400).json({ message: 'schoolIds must be a non-empty array.' });
     }
 
-    const validSchools = ['UI', 'POLY_IBADAN', 'LEAD_CITY', 'LAUTECH'];
-    for (const school of schools) {
-      if (!validSchools.includes(school)) {
-        return res.status(400).json({ message: `Invalid school: ${school}` });
-      }
+    const schools = await resolveSchools(schoolValues);
+    if (!schools) {
+      return res.status(400).json({ message: 'One or more schools are invalid or inactive.' });
     }
 
     const existingArtisan = await prisma.artisan.findUnique({ where: { phone } });
@@ -26,19 +54,22 @@ exports.registerArtisan = async (req, res) => {
       return res.status(409).json({ message: 'Phone number already registered as an artisan.' });
     }
 
-    const userId = req.user?.id || null;
+    const linkedProfile = await prisma.artisan.findUnique({ where: { userId: req.user.id } });
+    if (linkedProfile) {
+      return res.status(409).json({ message: 'You already have an artisan profile.' });
+    }
 
     const artisan = await prisma.artisan.create({
       data: {
-        userId,
+        userId: req.user.id,
         name,
         phone,
-        email,
+        email: email || null,
         skills,
-        schools,
+        schools: { connect: schools.map((school) => ({ id: school.id })) },
         location,
-        address,
-        bio,
+        address: address || null,
+        bio: bio || null,
         isVerified: false,
       },
       select: {
@@ -46,7 +77,7 @@ exports.registerArtisan = async (req, res) => {
         name: true,
         phone: true,
         skills: true,
-        schools: true,
+        schools: { select: SCHOOL_SELECT },
         location: true,
         isVerified: true,
         createdAt: true,
@@ -65,8 +96,8 @@ exports.registerArtisan = async (req, res) => {
 exports.searchArtisans = async (req, res) => {
   try {
     const { skill, location, includeNearby, minRating, page, limit } = req.query;
-    
-    const studentSchool = req.user?.school;
+
+    const studentSchoolId = req.user?.schoolId;
     const shouldIncludeNearby = includeNearby === 'true';
 
     const currentPage = parseInt(page) || 1;
@@ -75,8 +106,8 @@ exports.searchArtisans = async (req, res) => {
 
     const where = { isVerified: true };
 
-    if (studentSchool && !shouldIncludeNearby) {
-      where.schools = { has: studentSchool };
+    if (studentSchoolId && !shouldIncludeNearby) {
+      where.schools = { some: { id: studentSchoolId } };
     }
 
     if (skill) {
@@ -102,7 +133,7 @@ exports.searchArtisans = async (req, res) => {
           name: true,
           phone: true,
           skills: true,
-          schools: true,
+          schools: { select: SCHOOL_SELECT },
           location: true,
           address: true,
           bio: true,
@@ -111,10 +142,7 @@ exports.searchArtisans = async (req, res) => {
           reviewCount: true,
           createdAt: true,
         },
-        orderBy: [
-          { rating: 'desc' },
-          { reviewCount: 'desc' },
-        ],
+        orderBy: [{ rating: 'desc' }, { reviewCount: 'desc' }],
         skip,
         take: pageLimit,
       }),
@@ -129,7 +157,7 @@ exports.searchArtisans = async (req, res) => {
         limit: pageLimit,
         total,
         pages: Math.ceil(total / pageLimit),
-        school: studentSchool,
+        schoolId: studentSchoolId,
         includeNearby: shouldIncludeNearby,
       },
     });
@@ -150,7 +178,7 @@ exports.getArtisanById = async (req, res) => {
         phone: true,
         email: true,
         skills: true,
-        schools: true,
+        schools: { select: SCHOOL_SELECT },
         location: true,
         address: true,
         bio: true,
@@ -168,7 +196,7 @@ exports.getArtisanById = async (req, res) => {
             reviewer: {
               select: {
                 name: true,
-                school: true,
+                school: { select: SCHOOL_SELECT },
               },
             },
           },
@@ -203,6 +231,10 @@ exports.getArtisanById = async (req, res) => {
 
 exports.verifyArtisan = async (req, res) => {
   try {
+    if (!isAdmin(req.user)) {
+      return res.status(403).json({ message: 'Access denied. Admin only.' });
+    }
+
     const { id } = req.params;
 
     const artisan = await prisma.artisan.update({
@@ -227,6 +259,10 @@ exports.verifyArtisan = async (req, res) => {
 
 exports.getPendingArtisans = async (req, res) => {
   try {
+    if (!isAdmin(req.user)) {
+      return res.status(403).json({ message: 'Access denied. Admin only.' });
+    }
+
     const artisans = await prisma.artisan.findMany({
       where: { isVerified: false },
       orderBy: { createdAt: 'desc' },
@@ -235,7 +271,7 @@ exports.getPendingArtisans = async (req, res) => {
         name: true,
         phone: true,
         skills: true,
-        schools: true,
+        schools: { select: SCHOOL_SELECT },
         location: true,
         verificationDoc: true,
         createdAt: true,
@@ -259,11 +295,24 @@ exports.uploadVerificationDoc = async (req, res) => {
       return res.status(400).json({ message: 'No document file provided.' });
     }
 
-    const docUrl = req.file.path;
+    const existing = await prisma.artisan.findUnique({
+      where: { id },
+      select: { id: true, userId: true },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ message: 'Artisan not found.' });
+    }
+
+    if (!isAdmin(req.user) && existing.userId !== req.user.id) {
+      return res
+        .status(403)
+        .json({ message: 'You can only upload documents for your own artisan profile.' });
+    }
 
     const artisan = await prisma.artisan.update({
       where: { id },
-      data: { verificationDoc: docUrl },
+      data: { verificationDoc: req.file.path },
       select: {
         id: true,
         name: true,

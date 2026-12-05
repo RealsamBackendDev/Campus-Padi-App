@@ -1,4 +1,4 @@
-const errorHandler = (err, req, res, next) => {
+exports.errorHandler = (err, req, res, next) => {
   console.error('Error:', err);
 
   if (err.code === 'P2002') {
@@ -34,4 +34,3 @@ const errorHandler = (err, req, res, next) => {
   });
 };
 
-module.exports = { errorHandler };

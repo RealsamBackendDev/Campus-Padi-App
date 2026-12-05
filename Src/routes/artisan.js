@@ -10,10 +10,18 @@ const {
   uploadVerificationDoc,
 } = require('../controllers/artisanController');
 const { authenticate, authorize } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { artisan } = require('../validators');
 
-router.get('/', authenticate, searchArtisans);
+router.get('/', authenticate, validate(artisan.search, 'query'), searchArtisans);
 router.get('/:id', authenticate, getArtisanById);
-router.post('/', registerArtisan);
+router.post('/', authenticate, validate(artisan.register), registerArtisan);
+router.post(
+  '/:id/verification-doc',
+  authenticate,
+  upload.single('document'),
+  uploadVerificationDoc
+);
 router.get('/admin/pending', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), getPendingArtisans);
 router.patch('/:id/verify', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), verifyArtisan);
 

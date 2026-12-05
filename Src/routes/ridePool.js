@@ -10,8 +10,10 @@ const {
   cancelPool,
 } = require('../controllers/ridePoolController');
 const { authenticate } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { ridePool } = require('../validators');
 
-router.post('/', authenticate, createPool);
+router.post('/', authenticate, validate(ridePool.create), createPool);
 router.get('/', authenticate, searchPools);
 router.get('/my-pools', authenticate, getMyPools);
 router.get('/:id', authenticate, getPoolById);

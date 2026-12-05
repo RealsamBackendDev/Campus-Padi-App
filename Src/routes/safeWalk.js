@@ -12,8 +12,10 @@ const {
   completeWalk,
 } = require('../controllers/safeWalkController');
 const { authenticate } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { safeWalk } = require('../validators');
 
-router.post('/', authenticate, createWalk);
+router.post('/', authenticate, validate(safeWalk.create), createWalk);
 router.get('/', authenticate, searchWalks);
 router.get('/my-walks', authenticate, getMyWalks);
 router.get('/:id', authenticate, getWalkById);

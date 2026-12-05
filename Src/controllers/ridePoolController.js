@@ -1,11 +1,20 @@
+const { toKobo } = require('../utils/money');
+
 exports.createPool = async (req, res) => {
   try {
     const { fromLocation, toLocation, departureTime, maxRiders, pricePerRider, vehicleType } = req.body;
     const creatorId = req.user.id;
-    const school = req.user.school;
+    const schoolId = req.user.schoolId;
 
     if (!fromLocation || !toLocation || !departureTime || !maxRiders || !pricePerRider || !vehicleType) {
       return res.status(400).json({ message: 'From location, to location, departure time, max riders, price per rider, and vehicle type are required.' });
+    }
+
+    const priceKobo = toKobo(pricePerRider);
+    if (!priceKobo) {
+      return res
+        .status(400)
+        .json({ message: 'pricePerRider must be a positive amount in naira.' });
     }
 
     const validTypes = ['okada', 'keke', 'bus'];
@@ -19,12 +28,12 @@ exports.createPool = async (req, res) => {
 
     const pool = await prisma.ridePool.create({
       data: {
-        school,
+        schoolId,
         fromLocation,
         toLocation,
         departureTime: new Date(departureTime),
         maxRiders: parseInt(maxRiders),
-        pricePerRider: parseFloat(pricePerRider),
+        pricePerRider: priceKobo,
         vehicleType,
         creatorId,
       },
@@ -66,14 +75,14 @@ exports.createPool = async (req, res) => {
 exports.searchPools = async (req, res) => {
   try {
     const { fromLocation, toLocation, vehicleType, page, limit } = req.query;
-    const studentSchool = req.user?.school;
+    const studentSchool = req.user?.schoolId;
 
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
     const skip = (currentPage - 1) * pageLimit;
 
     const where = {
-      school: studentSchool,
+      schoolId: studentSchool,
       status: 'OPEN',
       departureTime: {
         gte: new Date(),
@@ -148,7 +157,8 @@ exports.getPoolById = async (req, res) => {
       where: { id },
       select: {
         id: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         fromLocation: true,
         toLocation: true,
         departureTime: true,
@@ -182,7 +192,7 @@ exports.getPoolById = async (req, res) => {
       return res.status(404).json({ message: 'Ride pool not found.' });
     }
 
-    if (pool.school !== req.user.school && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+    if (pool.schoolId !== req.user.schoolId && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ message: 'This ride pool is not available for your school.' });
     }
 
@@ -215,7 +225,7 @@ exports.joinPool = async (req, res) => {
       return res.status(400).json({ message: 'This ride pool is no longer accepting riders.' });
     }
 
-    if (pool.school !== req.user.school) {
+    if (pool.schoolId !== req.user.schoolId) {
       return res.status(403).json({ message: 'This ride pool is not available for your school.' });
     }
 
