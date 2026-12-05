@@ -82,6 +82,9 @@ model School {
   resitSquads     ResitSquad[]
   ridePools       RidePool[]
   safeWalks       SafeWalk[]
+  lostFoundItems  LostFoundItem[]
+  marketplaceListings MarketplaceListing[]
+  studyDocuments  StudyDocument[]
 
   @@index([state, city])
   @@map("schools")
@@ -127,6 +130,11 @@ model User {
   printJobs              PrintJob[]
   payments               Payment[]
   notifications          Notification[]
+  messagesSent           Message[]            @relation("SentMessages")
+  lostFoundItems         LostFoundItem[]
+  marketplaceListings    MarketplaceListing[]
+  studyDocuments         StudyDocument[]
+  studyQueries           StudyQuery[]
 
   @@index([schoolId])
   @@index([role])
@@ -179,6 +187,7 @@ model ServiceRequest {
   artisanId String?  @map("artisan_id")
   artisan   Artisan? @relation(fields: [artisanId], references: [id])
   review    Review?
+  messages  Message[]
 
   @@index([schoolId, status])
   @@index([artisanId])
@@ -633,4 +642,106 @@ model Notification {
 
   @@index([userId, isRead])
   @@map("notifications")
+}
+
+model LostFoundItem {
+  id           String   @id @default(uuid())
+  schoolId     String   @map("school_id")
+  school       School   @relation(fields: [schoolId], references: [id])
+  type         String
+  title        String
+  description  String?
+  location     String
+  imageUrl     String?  @map("image_url")
+  contactPhone String   @map("contact_phone")
+  status       String   @default("OPEN")
+  userId       String   @map("user_id")
+  user         User     @relation(fields: [userId], references: [id])
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("lost_found_items")
+}
+
+model MarketplaceListing {
+  id           String   @id @default(uuid())
+  schoolId     String   @map("school_id")
+  school       School   @relation(fields: [schoolId], references: [id])
+  title        String
+  description  String?
+  price        Float
+  category     String
+  condition    String
+  imageUrl     String?  @map("image_url")
+  location     String
+  contactPhone String   @map("contact_phone")
+  status       String   @default("AVAILABLE")
+  userId       String   @map("user_id")
+  messages     Message[]
+  user         User     @relation(fields: [userId], references: [id])
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("marketplace_listings")
+}
+
+model StudyDocument {
+  id           String   @id @default(uuid())
+  schoolId     String   @map("school_id")
+  school       School   @relation(fields: [schoolId], references: [id])
+  title        String
+  courseCode   String?  @map("course_code")
+  description  String?
+  fileType     String   @map("file_type")
+  textContent  String   @map("text_content")
+  status       String   @default("PENDING")
+  uploadedById String   @map("uploaded_by_id")
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  chunks       StudyChunk[]
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("study_documents")
+}
+
+model StudyChunk {
+  id         String        @id @default(uuid())
+  documentId String        @map("document_id")
+  document   StudyDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkIndex Int           @map("chunk_index")
+  content    String
+  embedding  Json
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  @@map("study_chunks")
+}
+
+model Message {
+  id        String         @id @default(uuid())
+  requestId String?        @map("request_id")
+  request   ServiceRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  senderId  String         @map("sender_id")
+  sender    User           @relation("SentMessages", fields: [senderId], references: [id])
+  body      String?
+  fileUrl   String?        @map("file_url")
+  fileName  String?        @map("file_name")
+  readAt    DateTime?      @map("read_at")
+  listingId String?        @map("listing_id")
+  listing   MarketplaceListing? @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@map("messages")
+}
+
+model StudyQuery {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id])
+  question  String
+  answer    String
+  sources   Json?
+  mode      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("study_queries")
 }

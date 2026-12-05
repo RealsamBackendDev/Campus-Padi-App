@@ -25,6 +25,10 @@ const printShopRoutes = require('./Src/routes/print');
 const schoolRoutes = require('./Src/routes/school');
 const paymentRoutes = require('./Src/routes/payment');
 const notificationRoutes = require('./Src/routes/notification');
+const lostFoundRoutes = require('./Src/routes/lostFound');
+const marketplaceRoutes = require('./Src/routes/marketplace');
+const messageRoutes = require('./Src/routes/message');
+const studyRoutes = require('./Src/routes/study');
 const { errorHandler } = require('./Src/middleware/errorHandler');
 const {
   helmetMiddleware,
@@ -70,6 +74,10 @@ app.use('/api/print-shops', printShopRoutes);
 app.use('/api/schools', schoolRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/lost-found', lostFoundRoutes);
+app.use('/api/marketplace', marketplaceRoutes);
+app.use('/api/messages', messageRoutes);
+app.use('/api/study', studyRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: 'Route not found' });

@@ -289,7 +289,7 @@ exports.completeRequest = async (req, res) => {
 
     const request = await prisma.serviceRequest.findFirst({
       where: { id, artisanId: artisan.id },
-      select: { id: true, status: true, price: true },
+      select: { id: true, status: true, price: true, budget: true },
     });
 
     if (!request) {
@@ -310,11 +310,16 @@ exports.completeRequest = async (req, res) => {
       }
     }
 
+    if (priceKobo !== null && request.budget !== null && priceKobo > request.budget) {
+      return res.status(400).json({ message: 'Price cannot exceed the agreed budget.' });
+    }
+
     const updated = await prisma.serviceRequest.update({
       where: { id },
       data: {
         status: 'COMPLETED',
         price: priceKobo,
+        priceApproved: false,
         completedAt: new Date(),
       },
       select: {
@@ -427,5 +432,53 @@ exports.getRequestById = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: 'Error retrieving request', error: error.message });
+  }
+};
+
+exports.approvePrice = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user.id;
+
+    const request = await prisma.serviceRequest.findFirst({
+      where: { id, studentId: userId, status: 'COMPLETED' },
+    });
+
+    if (!request) {
+      return res.status(404).json({ message: 'Completed request not found.' });
+    }
+
+    await prisma.serviceRequest.update({
+      where: { id },
+      data: { priceApproved: true },
+    });
+
+    res.json({ message: 'Price approved. You can now make payment.' });
+  } catch (error) {
+    res.status(500).json({ message: 'Error approving price', error: error.message });
+  }
+};
+
+exports.disputePrice = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user.id;
+
+    const request = await prisma.serviceRequest.findFirst({
+      where: { id, studentId: userId, status: 'COMPLETED' },
+    });
+
+    if (!request) {
+      return res.status(404).json({ message: 'Completed request not found.' });
+    }
+
+    await prisma.serviceRequest.update({
+      where: { id },
+      data: { status: 'IN_PROGRESS', price: null, completedAt: null, priceApproved: false },
+    });
+
+    res.json({ message: 'Price disputed. The job has been reopened for the artisan to re-quote.' });
+  } catch (error) {
+    res.status(500).json({ message: 'Error disputing price', error: error.message });
   }
 };
