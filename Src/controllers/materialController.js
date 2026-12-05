@@ -1,8 +1,10 @@
+const { toKobo } = require('../utils/money');
+
 exports.uploadMaterial = async (req, res) => {
   try {
     const { title, description, courseCode, department, level, price } = req.body;
     const uploaderId = req.user.id;
-    const school = req.user.school;
+    const schoolId = req.user.schoolId;
 
     if (!title || !courseCode || !department || !level) {
       return res.status(400).json({ message: 'Title, course code, department, and level are required.' });
@@ -22,10 +24,10 @@ exports.uploadMaterial = async (req, res) => {
         courseCode: courseCode.toUpperCase(),
         department,
         level,
-        school,
+        schoolId,
         fileUrl,
         fileType,
-        price: parseFloat(price) || 0,
+        price: toKobo(price) || 0,
         uploaderId,
         isApproved: false,
       },
@@ -35,7 +37,8 @@ exports.uploadMaterial = async (req, res) => {
         courseCode: true,
         department: true,
         level: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         fileType: true,
         price: true,
         isApproved: true,
@@ -43,7 +46,8 @@ exports.uploadMaterial = async (req, res) => {
         uploader: {
           select: {
             name: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
           },
         },
       },
@@ -61,14 +65,14 @@ exports.uploadMaterial = async (req, res) => {
 exports.searchMaterials = async (req, res) => {
   try {
     const { courseCode, department, level, search, page, limit } = req.query;
-    const studentSchool = req.user?.school;
+    const studentSchool = req.user?.schoolId;
 
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
     const skip = (currentPage - 1) * pageLimit;
 
     const where = {
-      school: studentSchool,
+      schoolId: studentSchool,
       isApproved: true,
     };
 
@@ -108,7 +112,8 @@ exports.searchMaterials = async (req, res) => {
           courseCode: true,
           department: true,
           level: true,
-          school: true,
+          school: { select: { id: true, name: true, shortName: true } },
+          schoolId: true,
           fileType: true,
           price: true,
           downloadCount: true,
@@ -116,7 +121,8 @@ exports.searchMaterials = async (req, res) => {
           uploader: {
             select: {
               name: true,
-              school: true,
+              school: { select: { id: true, name: true, shortName: true } },
+              schoolId: true,
             },
           },
         },
@@ -135,7 +141,7 @@ exports.searchMaterials = async (req, res) => {
         limit: pageLimit,
         total,
         pages: Math.ceil(total / pageLimit),
-        school: studentSchool,
+        schoolId: studentSchool,
       },
     });
   } catch (error) {
@@ -156,7 +162,8 @@ exports.getMaterialById = async (req, res) => {
         courseCode: true,
         department: true,
         level: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         fileType: true,
         price: true,
         downloadCount: true,
@@ -165,7 +172,8 @@ exports.getMaterialById = async (req, res) => {
         uploader: {
           select: {
             name: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
           },
         },
       },
@@ -175,7 +183,7 @@ exports.getMaterialById = async (req, res) => {
       return res.status(404).json({ message: 'Material not found.' });
     }
 
-    if (material.school !== req.user.school && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+    if (material.schoolId !== req.user.schoolId && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ message: 'This material is not available for your school.' });
     }
 
@@ -204,7 +212,7 @@ exports.downloadMaterial = async (req, res) => {
       return res.status(403).json({ message: 'This material is pending approval.' });
     }
 
-    if (material.school !== req.user.school) {
+    if (material.schoolId !== req.user.schoolId) {
       return res.status(403).json({ message: 'This material is not available for your school.' });
     }
 
@@ -313,14 +321,16 @@ exports.getPendingMaterials = async (req, res) => {
         courseCode: true,
         department: true,
         level: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         fileType: true,
         createdAt: true,
         uploader: {
           select: {
             name: true,
             phone: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
           },
         },
       },

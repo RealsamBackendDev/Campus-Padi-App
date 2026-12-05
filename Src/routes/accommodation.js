@@ -15,16 +15,18 @@ const {
   getPendingAccommodations,
 } = require('../controllers/accommodationController');
 const { authenticate, authorize } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { accommodation } = require('../validators');
 
-router.post('/', authenticate, upload.array('images', 5), createAccommodation);
+router.post('/', authenticate, upload.array('images', 5), validate(accommodation.create), createAccommodation);
 router.get('/', authenticate, searchAccommodations);
 router.get('/my-listings', authenticate, getMyListings);
 router.get('/pending', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), getPendingAccommodations);
-router.get('/:id', authenticate, getAccommodationById);
-router.patch('/:id/availability', authenticate, updateAvailability);
-router.delete('/:id', authenticate, deleteAccommodation);
-router.post('/inquiry', authenticate, createInquiry);
 router.get('/my-inquiries', authenticate, getMyInquiries);
+router.get('/:id', authenticate, getAccommodationById);
+router.patch('/:id/availability', authenticate, validate(accommodation.availability), updateAvailability);
+router.delete('/:id', authenticate, deleteAccommodation);
+router.post('/inquiry', authenticate, validate(accommodation.inquiry), createInquiry);
 router.get('/:id/inquiries', authenticate, getListingInquiries);
 router.patch('/:id/verify', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), verifyAccommodation);
 

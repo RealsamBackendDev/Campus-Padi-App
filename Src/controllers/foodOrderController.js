@@ -1,3 +1,18 @@
+const { toKobo } = require('../utils/money');
+
+const isAdmin = (user) => user.role === 'ADMIN' || user.role === 'SUPER_ADMIN';
+
+const ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED'];
+
+const STATUS_TRANSITIONS = {
+  PENDING: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['PREPARING', 'CANCELLED'],
+  PREPARING: ['READY', 'CANCELLED'],
+  READY: ['DELIVERED', 'CANCELLED'],
+  DELIVERED: [],
+  CANCELLED: [],
+};
+
 exports.createFoodOrder = async (req, res) => {
   try {
     const { vendorId, items, pickupLocation, notes, deliveryFee } = req.body;
@@ -9,32 +24,49 @@ exports.createFoodOrder = async (req, res) => {
 
     const vendor = await prisma.vendor.findUnique({
       where: { id: vendorId },
+      select: { id: true, schoolId: true, isOpen: true, isVerified: true },
     });
 
     if (!vendor) {
       return res.status(404).json({ message: 'Vendor not found.' });
     }
 
+    if (!vendor.isVerified) {
+      return res.status(400).json({ message: 'This vendor is not verified yet.' });
+    }
+
     if (!vendor.isOpen) {
       return res.status(400).json({ message: 'This vendor is currently closed.' });
     }
 
-    if (vendor.school !== req.user.school) {
+    if (vendor.schoolId !== req.user.schoolId) {
       return res.status(403).json({ message: 'This vendor is not available for your school.' });
     }
 
-    let totalAmount = 0;
+    let feeKobo = 0;
+    if (deliveryFee !== undefined && deliveryFee !== null && deliveryFee !== '') {
+      feeKobo = toKobo(deliveryFee);
+      if (feeKobo === null) {
+        return res.status(400).json({ message: 'deliveryFee must be a non-negative amount.' });
+      }
+    }
+
+    let itemsTotal = 0;
     const orderItemsData = [];
 
     for (const item of items) {
       const { menuItemId, quantity } = item;
 
-      if (!menuItemId || !quantity || quantity < 1) {
-        return res.status(400).json({ message: 'Each item must have a menuItemId and quantity >= 1.' });
+      const itemQty = parseInt(quantity, 10);
+      if (!menuItemId || !Number.isInteger(itemQty) || itemQty < 1) {
+        return res
+          .status(400)
+          .json({ message: 'Each item must have a menuItemId and an integer quantity >= 1.' });
       }
 
       const menuItem = await prisma.menuItem.findUnique({
         where: { id: menuItemId },
+        select: { id: true, vendorId: true, price: true, isAvailable: true },
       });
 
       if (!menuItem || !menuItem.isAvailable) {
@@ -45,12 +77,12 @@ exports.createFoodOrder = async (req, res) => {
         return res.status(400).json({ message: 'All items must belong to the same vendor.' });
       }
 
-      const subtotal = menuItem.price * quantity;
-      totalAmount += subtotal;
+      const subtotal = menuItem.price * itemQty;
+      itemsTotal += subtotal;
 
       orderItemsData.push({
         menuItemId,
-        quantity,
+        quantity: itemQty,
         unitPrice: menuItem.price,
         subtotal,
       });
@@ -60,10 +92,10 @@ exports.createFoodOrder = async (req, res) => {
       data: {
         studentId,
         vendorId,
-        totalAmount,
+        totalAmount: itemsTotal + feeKobo,
+        deliveryFee: feeKobo,
         pickupLocation: pickupLocation || null,
         notes: notes || null,
-        deliveryFee: deliveryFee || 0,
         status: 'PENDING',
         items: {
           create: orderItemsData,
@@ -73,9 +105,9 @@ exports.createFoodOrder = async (req, res) => {
         id: true,
         status: true,
         totalAmount: true,
+        deliveryFee: true,
         pickupLocation: true,
         notes: true,
-        deliveryFee: true,
         createdAt: true,
         vendor: {
           select: {
@@ -122,42 +154,48 @@ exports.getMyFoodOrders = async (req, res) => {
     const where = { studentId };
     if (status) where.status = status;
 
-    const orders = await prisma.foodOrder.findMany({
-      where,
-      select: {
-        id: true,
-        status: true,
-        totalAmount: true,
-        pickupLocation: true,
-        deliveryFee: true,
-        createdAt: true,
-        vendor: {
-          select: {
-            id: true,
-            name: true,
-            location: true,
+    const [orders, total] = await Promise.all([
+      prisma.foodOrder.findMany({
+        where,
+        select: {
+          id: true,
+          status: true,
+          totalAmount: true,
+          deliveryFee: true,
+          pickupLocation: true,
+          notes: true,
+          createdAt: true,
+          vendor: {
+            select: {
+              id: true,
+              name: true,
+              location: true,
+            },
           },
-        },
-        items: {
-          select: {
-            quantity: true,
-            subtotal: true,
-            menuItem: {
-              select: {
-                name: true,
+          items: {
+            select: {
+              quantity: true,
+              unitPrice: true,
+              subtotal: true,
+              menuItem: {
+                select: {
+                  name: true,
+                },
               },
             },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-      skip: (currentPage - 1) * pageLimit,
-      take: pageLimit,
-    });
+        orderBy: { createdAt: 'desc' },
+        skip: (currentPage - 1) * pageLimit,
+        take: pageLimit,
+      }),
+      prisma.foodOrder.count({ where }),
+    ]);
 
     res.json({
       message: 'Food orders retrieved successfully',
       data: orders,
+      meta: { page: currentPage, limit: pageLimit, total },
     });
   } catch (error) {
     res.status(500).json({ message: 'Error retrieving food orders', error: error.message });
@@ -169,48 +207,66 @@ exports.getVendorOrders = async (req, res) => {
     const { vendorId } = req.params;
     const { status, page, limit } = req.query;
 
+    const vendor = await prisma.vendor.findUnique({
+      where: { id: vendorId },
+      select: { id: true, ownerId: true },
+    });
+
+    if (!vendor) {
+      return res.status(404).json({ message: 'Vendor not found.' });
+    }
+
+    if (!isAdmin(req.user) && vendor.ownerId !== req.user.id) {
+      return res.status(403).json({ message: 'You can only view orders for your own vendor.' });
+    }
+
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
 
     const where = { vendorId };
     if (status) where.status = status;
 
-    const orders = await prisma.foodOrder.findMany({
-      where,
-      select: {
-        id: true,
-        status: true,
-        totalAmount: true,
-        pickupLocation: true,
-        notes: true,
-        createdAt: true,
-        student: {
-          select: {
-            name: true,
-            phone: true,
+    const [orders, total] = await Promise.all([
+      prisma.foodOrder.findMany({
+        where,
+        select: {
+          id: true,
+          status: true,
+          totalAmount: true,
+          deliveryFee: true,
+          pickupLocation: true,
+          notes: true,
+          createdAt: true,
+          student: {
+            select: {
+              name: true,
+              phone: true,
+            },
           },
-        },
-        items: {
-          select: {
-            quantity: true,
-            unitPrice: true,
-            subtotal: true,
-            menuItem: {
-              select: {
-                name: true,
+          items: {
+            select: {
+              quantity: true,
+              unitPrice: true,
+              subtotal: true,
+              menuItem: {
+                select: {
+                  name: true,
+                },
               },
             },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-      skip: (currentPage - 1) * pageLimit,
-      take: pageLimit,
-    });
+        orderBy: { createdAt: 'desc' },
+        skip: (currentPage - 1) * pageLimit,
+        take: pageLimit,
+      }),
+      prisma.foodOrder.count({ where }),
+    ]);
 
     res.json({
       message: 'Vendor orders retrieved successfully',
       data: orders,
+      meta: { page: currentPage, limit: pageLimit, total },
     });
   } catch (error) {
     res.status(500).json({ message: 'Error retrieving vendor orders', error: error.message });
@@ -222,9 +278,46 @@ exports.updateOrderStatus = async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
 
-    const validStatuses = ['PENDING', 'CONFIRMED', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED'];
-    if (!validStatuses.includes(status)) {
+    if (!ORDER_STATUSES.includes(status)) {
       return res.status(400).json({ message: 'Invalid status.' });
+    }
+
+    const existing = await prisma.foodOrder.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true,
+        studentId: true,
+        vendor: { select: { ownerId: true } },
+      },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ message: 'Order not found.' });
+    }
+
+    const isVendorOwner = existing.vendor.ownerId === req.user.id;
+    const isStudent = existing.studentId === req.user.id;
+
+    if (!isAdmin(req.user) && !isVendorOwner && !isStudent) {
+      return res.status(403).json({ message: 'Not authorized to update this order.' });
+    }
+
+    if (status === 'CANCELLED' && !isStudent && !isVendorOwner && !isAdmin(req.user)) {
+      return res.status(403).json({ message: 'Not authorized to cancel this order.' });
+    }
+
+    if (!isVendorOwner && !isAdmin(req.user) && status !== 'CANCELLED') {
+      return res
+        .status(403)
+        .json({ message: 'Only the vendor can move an order through fulfilment.' });
+    }
+
+    const allowed = STATUS_TRANSITIONS[existing.status] || [];
+    if (!allowed.includes(status)) {
+      return res
+        .status(400)
+        .json({ message: `Cannot move an order from ${existing.status} to ${status}.` });
     }
 
     const order = await prisma.foodOrder.update({
@@ -259,14 +352,12 @@ exports.updateOrderStatus = async (req, res) => {
 
 exports.getStudentSpecials = async (req, res) => {
   try {
-    const studentSchool = req.user?.school;
-
     const items = await prisma.menuItem.findMany({
       where: {
         isStudentSpecial: true,
         isAvailable: true,
         vendor: {
-          school: studentSchool,
+          schoolId: req.user.schoolId,
           isVerified: true,
           isOpen: true,
         },

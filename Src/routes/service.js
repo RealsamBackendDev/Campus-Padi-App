@@ -11,8 +11,10 @@ const {
   getRequestById,
 } = require('../controllers/serviceController');
 const { authenticate } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { service } = require('../validators');
 
-router.post('/', authenticate, createServiceRequest);
+router.post('/', authenticate, validate(service.create), createServiceRequest);
 router.get('/my-requests', authenticate, getMyRequests);
 router.get('/:id', authenticate, getRequestById);
 router.patch('/:id/cancel', authenticate, cancelRequest);

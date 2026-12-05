@@ -14,12 +14,14 @@ const {
   getPendingTutors,
 } = require('../controllers/tutorController');
 const { authenticate, authorize } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const { tutor } = require('../validators');
 
-router.post('/register', authenticate, registerAsTutor);
+router.post('/register', authenticate, validate(tutor.register), registerAsTutor);
 router.get('/', authenticate, searchTutors);
 router.get('/pending', authenticate, authorize('ADMIN', 'SUPER_ADMIN'), getPendingTutors);
 router.get('/:id', authenticate, getTutorById);
-router.post('/book', authenticate, bookSession);
+router.post('/book', authenticate, validate(tutor.bookSession), bookSession);
 router.get('/sessions/my', authenticate, getMySessions);
 router.get('/sessions/tutor', authenticate, getTutorSessions);
 router.patch('/sessions/:id/confirm', authenticate, confirmSession);

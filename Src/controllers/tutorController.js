@@ -1,3 +1,5 @@
+const { toKobo } = require('../utils/money');
+
 exports.registerAsTutor = async (req, res) => {
   try {
     const { courses, rate, bio } = req.body;
@@ -23,7 +25,7 @@ exports.registerAsTutor = async (req, res) => {
       data: {
         userId,
         courses: courses.map((c) => c.toUpperCase()),
-        rate: parseFloat(rate) || 0,
+        rate: toKobo(rate) || 0,
         bio: bio || null,
         isVerified: false,
       },
@@ -37,7 +39,8 @@ exports.registerAsTutor = async (req, res) => {
         user: {
           select: {
             name: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
             department: true,
           },
         },
@@ -56,7 +59,7 @@ exports.registerAsTutor = async (req, res) => {
 exports.searchTutors = async (req, res) => {
   try {
     const { course, page, limit } = req.query;
-    const studentSchool = req.user?.school;
+    const studentSchool = req.user?.schoolId;
 
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
@@ -65,7 +68,7 @@ exports.searchTutors = async (req, res) => {
     const where = {
       isVerified: true,
       user: {
-        school: studentSchool,
+        schoolId: studentSchool,
       },
     };
 
@@ -90,7 +93,8 @@ exports.searchTutors = async (req, res) => {
             select: {
               id: true,
               name: true,
-              school: true,
+              school: { select: { id: true, name: true, shortName: true } },
+              schoolId: true,
               department: true,
               profileImage: true,
             },
@@ -136,7 +140,8 @@ exports.getTutorById = async (req, res) => {
           select: {
             id: true,
             name: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
             department: true,
             profileImage: true,
           },
@@ -148,7 +153,7 @@ exports.getTutorById = async (req, res) => {
       return res.status(404).json({ message: 'Tutor not found.' });
     }
 
-    if (tutor.user.school !== req.user.school && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+    if (tutor.user.schoolId !== req.user.schoolId && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ message: 'This tutor is not available for your school.' });
     }
 
@@ -183,7 +188,7 @@ exports.bookSession = async (req, res) => {
       return res.status(400).json({ message: 'This tutor is not yet verified.' });
     }
 
-    if (tutor.user.school !== req.user.school) {
+    if (tutor.user.schoolId !== req.user.schoolId) {
       return res.status(403).json({ message: 'This tutor is not available for your school.' });
     }
 
@@ -317,7 +322,8 @@ exports.getTutorSessions = async (req, res) => {
           select: {
             name: true,
             phone: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
             department: true,
           },
         },
@@ -411,13 +417,19 @@ exports.cancelSession = async (req, res) => {
 
     const session = await prisma.tutorSession.findUnique({
       where: { id },
+      select: {
+        id: true,
+        studentId: true,
+        tutorId: true,
+        tutor: { select: { userId: true } },
+      },
     });
 
     if (!session) {
       return res.status(404).json({ message: 'Session not found.' });
     }
 
-    if (session.studentId !== userId && session.tutorId !== userId) {
+    if (session.studentId !== userId && session.tutor.userId !== userId) {
       return res.status(403).json({ message: 'You can only cancel your own sessions.' });
     }
 
@@ -488,7 +500,8 @@ exports.getPendingTutors = async (req, res) => {
           select: {
             name: true,
             phone: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
             department: true,
           },
         },

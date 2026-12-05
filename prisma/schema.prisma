@@ -7,17 +7,20 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum School {
-  UI
-  POLY_IBADAN
-  LEAD_CITY
-  LAUTECH
-}
-
 enum Role {
   STUDENT
   ADMIN
   SUPER_ADMIN
+  ARTISAN
+  VENDOR
+  PRINT_SHOP
+  TUTOR
+}
+
+enum SchoolType {
+  UNIVERSITY
+  POLYTECHNIC
+  COLLEGE_OF_EDUCATION
 }
 
 enum RequestStatus {
@@ -56,6 +59,34 @@ enum TutorSessionStatus {
   CANCELLED
 }
 
+model School {
+  id        String     @id @default(uuid())
+  name      String     @unique
+  shortName String     @unique @map("short_name")
+  slug      String     @unique
+  state     String
+  city      String
+  type      SchoolType @default(UNIVERSITY)
+  isActive  Boolean    @default(true) @map("is_active")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  users           User[]
+  artisans        Artisan[]
+  serviceRequests ServiceRequest[]
+  materials       Material[]
+  vendors         Vendor[]
+  printShops      PrintShop[]
+  accommodations  Accommodation[]
+  groupProjects   GroupProject[]
+  resitSquads     ResitSquad[]
+  ridePools       RidePool[]
+  safeWalks       SafeWalk[]
+
+  @@index([state, city])
+  @@map("schools")
+}
+
 model User {
   id           String   @id @default(uuid())
   phone        String   @unique
@@ -63,11 +94,12 @@ model User {
   name         String
   email        String?  @unique
   role         Role     @default(STUDENT)
-  school       School
+  schoolId     String   @map("school_id")
+  school       School   @relation(fields: [schoolId], references: [id])
   department   String?
-  studentId    String?  @unique
-  profileImage String?
-  isVerified   Boolean  @default(false)
+  studentId    String?  @unique @map("student_id")
+  profileImage String?  @map("profile_image")
+  isVerified   Boolean  @default(false) @map("is_verified")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -75,6 +107,8 @@ model User {
   reviewsGiven           Review[]               @relation("Reviewer")
   reviewsReceived        Review[]               @relation("Reviewee")
   artisanProfile         Artisan?
+  vendors                Vendor[]               @relation("VendorOwner")
+  printShops             PrintShop[]            @relation("PrintShopOwner")
   materials              Material[]
   foodOrders             FoodOrder[]
   accommodations         Accommodation[]
@@ -91,7 +125,11 @@ model User {
   safeWalksCreated       SafeWalk[]             @relation("SafeWalkCreator")
   safeWalkMemberships    SafeWalkMember[]
   printJobs              PrintJob[]
+  payments               Payment[]
+  notifications          Notification[]
 
+  @@index([schoolId])
+  @@index([role])
   @@map("users")
 }
 
@@ -108,7 +146,7 @@ model Artisan {
   bio             String?
   profileImage    String?  @map("profile_image")
   verificationDoc String?  @map("verification_doc")
-  isVerified      Boolean  @default(false)
+  isVerified      Boolean  @default(false) @map("is_verified")
   rating          Float    @default(0)
   reviewCount     Int      @default(0) @map("review_count")
   createdAt       DateTime @default(now()) @map("created_at")
@@ -123,13 +161,14 @@ model Artisan {
 
 model ServiceRequest {
   id          String        @id @default(uuid())
-  school      School
+  schoolId    String        @map("school_id")
+  school      School        @relation(fields: [schoolId], references: [id])
   category    String
   description String
   location    String
-  budget      Float?
+  budget      Int?
   status      RequestStatus @default(PENDING)
-  price       Float?
+  price       Int?
   scheduledAt DateTime?     @map("scheduled_at")
   completedAt DateTime?     @map("completed_at")
   createdAt   DateTime      @default(now()) @map("created_at")
@@ -141,6 +180,9 @@ model ServiceRequest {
   artisan   Artisan? @relation(fields: [artisanId], references: [id])
   review    Review?
 
+  @@index([schoolId, status])
+  @@index([artisanId])
+  @@index([studentId])
   @@map("service_requests")
 }
 
@@ -162,6 +204,7 @@ model Review {
   artisanId String?  @map("artisan_id")
   artisan   Artisan? @relation(fields: [artisanId], references: [id])
 
+  @@index([artisanId])
   @@map("reviews")
 }
 
@@ -172,32 +215,40 @@ model Material {
   courseCode    String   @map("course_code")
   department    String
   level         String
-  school        School
+  schoolId      String   @map("school_id")
+  school        School   @relation(fields: [schoolId], references: [id])
   fileUrl       String   @map("file_url")
   fileType      String   @map("file_type")
-  price         Float    @default(0)
+  price         Int      @default(0)
   downloadCount Int      @default(0) @map("download_count")
-  isApproved    Boolean  @default(false)
+  isApproved    Boolean  @default(false) @map("is_approved")
   uploaderId    String   @map("uploader_id")
   uploader      User     @relation(fields: [uploaderId], references: [id])
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
+  @@index([schoolId, courseCode])
+  @@index([uploaderId])
   @@map("materials")
 }
 
 model Vendor {
   id          String   @id @default(uuid())
+  ownerId     String?  @map("owner_id")
+  owner       User?    @relation("VendorOwner", fields: [ownerId], references: [id])
   name        String
   phone       String   @unique
   email       String?  @unique
-  school      School
+  schoolId    String   @map("school_id")
+  school      School   @relation(fields: [schoolId], references: [id])
   location    String
   address     String?
   description String?
+  logoUrl     String?  @map("logo_url")
   openingTime String?  @map("opening_time")
   closingTime String?  @map("closing_time")
-  isVerified  Boolean  @default(false)
+  isOpen      Boolean  @default(true) @map("is_open")
+  isVerified  Boolean  @default(false) @map("is_verified")
   rating      Float    @default(0)
   reviewCount Int      @default(0) @map("review_count")
   createdAt   DateTime @default(now()) @map("created_at")
@@ -206,41 +257,50 @@ model Vendor {
   menuItems MenuItem[]
   orders    FoodOrder[]
 
+  @@index([schoolId, isVerified, isOpen])
+  @@index([ownerId])
   @@map("vendors")
 }
 
 model MenuItem {
-  id          String   @id @default(uuid())
-  vendorId    String   @map("vendor_id")
-  vendor      Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-  price       Float
-  category    String
-  imageUrl    String?  @map("image_url")
-  isAvailable Boolean  @default(true)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id               String   @id @default(uuid())
+  vendorId         String   @map("vendor_id")
+  vendor           Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  name             String
+  description      String?
+  price            Int
+  category         String
+  imageUrl         String?  @map("image_url")
+  isAvailable      Boolean  @default(true) @map("is_available")
+  isStudentSpecial Boolean  @default(false) @map("is_student_special")
+  preparationTime  Int?     @map("preparation_time")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   orderItems FoodOrderItem[]
 
+  @@index([vendorId, isAvailable])
   @@map("menu_items")
 }
 
 model FoodOrder {
-  id             String   @id @default(uuid())
-  vendorId       String   @map("vendor_id")
-  vendor         Vendor   @relation(fields: [vendorId], references: [id])
-  studentId      String   @map("student_id")
-  student        User     @relation(fields: [studentId], references: [id])
-  totalPrice     Float    @map("total_price")
-  status         String   @default("PENDING")
-  pickupLocation String?  @map("pickup_location")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id             String          @id @default(uuid())
+  vendorId       String          @map("vendor_id")
+  vendor         Vendor          @relation(fields: [vendorId], references: [id])
+  studentId      String          @map("student_id")
+  student        User            @relation(fields: [studentId], references: [id])
+  totalAmount    Int             @map("total_amount")
+  deliveryFee    Int             @default(0) @map("delivery_fee")
+  status         FoodOrderStatus @default(PENDING)
+  pickupLocation String?         @map("pickup_location")
+  notes          String?
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
   items FoodOrderItem[]
 
+  @@index([studentId, status])
+  @@index([vendorId, status])
   @@map("food_orders")
 }
 
@@ -251,7 +311,8 @@ model FoodOrderItem {
   menuItemId String    @map("menu_item_id")
   menuItem   MenuItem  @relation(fields: [menuItemId], references: [id])
   quantity   Int
-  price      Float
+  unitPrice  Int       @map("unit_price")
+  subtotal   Int
   createdAt  DateTime  @default(now()) @map("created_at")
 
   @@map("food_order_items")
@@ -261,7 +322,7 @@ model Accommodation {
   id            String   @id @default(uuid())
   title         String
   description   String?
-  price         Float
+  price         Int
   pricePeriod   String   @default("year") @map("price_period")
   location      String
   address       String?
@@ -270,9 +331,10 @@ model Accommodation {
   images        String[]
   landlordName  String   @map("landlord_name")
   landlordPhone String   @map("landlord_phone")
-  isVerified    Boolean  @default(false)
-  isAvailable   Boolean  @default(true)
-  school        School
+  isVerified    Boolean  @default(false) @map("is_verified")
+  isAvailable   Boolean  @default(true) @map("is_available")
+  schoolId      String   @map("school_id")
+  school        School   @relation(fields: [schoolId], references: [id])
   listedById    String   @map("listed_by_id")
   listedBy      User     @relation(fields: [listedById], references: [id])
   createdAt     DateTime @default(now()) @map("created_at")
@@ -280,6 +342,8 @@ model Accommodation {
 
   inquiries AccommodationInquiry[]
 
+  @@index([schoolId, isVerified, isAvailable])
+  @@index([listedById])
   @@map("accommodations")
 }
 
@@ -294,6 +358,7 @@ model AccommodationInquiry {
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
 
+  @@unique([accommodationId, studentId])
   @@map("accommodation_inquiries")
 }
 
@@ -303,7 +368,8 @@ model GroupProject {
   description  String
   courseCode   String        @map("course_code")
   department   String
-  school       School
+  schoolId     String        @map("school_id")
+  school       School        @relation(fields: [schoolId], references: [id])
   maxMembers   Int           @map("max_members")
   skillsNeeded String[]      @map("skills_needed")
   deadline     DateTime?
@@ -316,6 +382,7 @@ model GroupProject {
   members      ProjectMember[]
   applications ProjectApplication[]
 
+  @@index([schoolId, status])
   @@map("group_projects")
 }
 
@@ -352,9 +419,9 @@ model Tutor {
   userId      String   @unique @map("user_id")
   user        User     @relation(fields: [userId], references: [id])
   courses     String[]
-  rate        Float    @default(0)
+  rate        Int      @default(0)
   bio         String?
-  isVerified  Boolean  @default(false)
+  isVerified  Boolean  @default(false) @map("is_verified")
   rating      Float    @default(0)
   reviewCount Int      @default(0) @map("review_count")
   createdAt   DateTime @default(now()) @map("created_at")
@@ -375,12 +442,14 @@ model TutorSession {
   status      TutorSessionStatus @default(PENDING)
   scheduledAt DateTime           @map("scheduled_at")
   duration    Int
-  price       Float
+  price       Int
   location    String?
   notes       String?
   createdAt   DateTime           @default(now()) @map("created_at")
   updatedAt   DateTime           @updatedAt @map("updated_at")
 
+  @@index([tutorId, status])
+  @@index([studentId, status])
   @@map("tutor_sessions")
 }
 
@@ -388,7 +457,8 @@ model ResitSquad {
   id          String   @id @default(uuid())
   courseCode  String   @map("course_code")
   department  String
-  school      School
+  schoolId    String   @map("school_id")
+  school      School   @relation(fields: [schoolId], references: [id])
   level       String
   maxMembers  Int      @map("max_members")
   description String?
@@ -400,6 +470,7 @@ model ResitSquad {
 
   members ResitSquadMember[]
 
+  @@index([schoolId, status])
   @@map("resit_squads")
 }
 
@@ -417,12 +488,13 @@ model ResitSquadMember {
 
 model RidePool {
   id            String   @id @default(uuid())
-  school        School
+  schoolId      String   @map("school_id")
+  school        School   @relation(fields: [schoolId], references: [id])
   fromLocation  String   @map("from_location")
   toLocation    String   @map("to_location")
   departureTime DateTime @map("departure_time")
   maxRiders     Int      @map("max_riders")
-  pricePerRider Float    @map("price_per_rider")
+  pricePerRider Int      @map("price_per_rider")
   vehicleType   String   @map("vehicle_type")
   status        String   @default("OPEN")
   creatorId     String   @map("creator_id")
@@ -432,6 +504,7 @@ model RidePool {
 
   members RidePoolMember[]
 
+  @@index([schoolId, status, departureTime])
   @@map("ride_pools")
 }
 
@@ -449,7 +522,8 @@ model RidePoolMember {
 
 model SafeWalk {
   id            String   @id @default(uuid())
-  school        School
+  schoolId      String   @map("school_id")
+  school        School   @relation(fields: [schoolId], references: [id])
   fromLocation  String   @map("from_location")
   toLocation    String   @map("to_location")
   departureTime DateTime @map("departure_time")
@@ -462,6 +536,7 @@ model SafeWalk {
 
   members SafeWalkMember[]
 
+  @@index([schoolId, status, departureTime])
   @@map("safe_walks")
 }
 
@@ -480,16 +555,19 @@ model SafeWalkMember {
 
 model PrintShop {
   id           String   @id @default(uuid())
+  ownerId      String?  @map("owner_id")
+  owner        User?    @relation("PrintShopOwner", fields: [ownerId], references: [id])
   name         String
   phone        String   @unique
   email        String?  @unique
-  school       School
+  schoolId     String   @map("school_id")
+  school       School   @relation(fields: [schoolId], references: [id])
   location     String
   address      String?
   openingTime  String?  @map("opening_time")
   closingTime  String?  @map("closing_time")
-  pricePerPage Float    @default(10)
-  isVerified   Boolean  @default(false)
+  pricePerPage Int      @default(1000) @map("price_per_page")
+  isVerified   Boolean  @default(false) @map("is_verified")
   rating       Float    @default(0)
   reviewCount  Int      @default(0) @map("review_count")
   createdAt    DateTime @default(now()) @map("created_at")
@@ -497,6 +575,8 @@ model PrintShop {
 
   jobs PrintJob[]
 
+  @@index([schoolId, isVerified])
+  @@index([ownerId])
   @@map("print_shops")
 }
 
@@ -511,11 +591,46 @@ model PrintJob {
   copies      Int       @default(1)
   binding     Boolean   @default(false)
   colorPrint  Boolean   @default(false) @map("color_print")
-  totalPrice  Float     @map("total_price")
+  totalPrice  Int       @map("total_price")
   status      String    @default("PENDING")
   pickupTime  DateTime? @map("pickup_time")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
+  @@index([shopId, status])
+  @@index([studentId])
   @@map("print_jobs")
+}
+
+model Payment {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  user        User     @relation(fields: [userId], references: [id])
+  amount      Int
+  currency    String   @default("NGN")
+  provider    String   @default("paystack")
+  reference   String   @unique
+  status      String   @default("PENDING")
+  purpose     String
+  resourceId  String?  @map("resource_id")
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, status])
+  @@map("payments")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  type      String   @default("info")
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, isRead])
+  @@map("notifications")
 }

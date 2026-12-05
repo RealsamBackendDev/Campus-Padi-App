@@ -1,8 +1,21 @@
+const { toKobo } = require('../utils/money');
+
+const isAdmin = (user) => user.role === 'ADMIN' || user.role === 'SUPER_ADMIN';
+
+const loadArtisanProfile = async (userId) => {
+  return prisma.artisan.findFirst({
+    where: { userId },
+    select: {
+      id: true,
+      schools: { select: { id: true } },
+    },
+  });
+};
+
 exports.createServiceRequest = async (req, res) => {
   try {
     const { category, description, location, budget, scheduledAt } = req.body;
     const studentId = req.user.id;
-    const school = req.user.school;
 
     if (!category || !description || !location) {
       return res.status(400).json({ message: 'Category, description, and location are required.' });
@@ -12,20 +25,28 @@ exports.createServiceRequest = async (req, res) => {
       return res.status(400).json({ message: 'Description must be at least 10 characters.' });
     }
 
+    let budgetKobo = null;
+    if (budget !== undefined && budget !== null && budget !== '') {
+      budgetKobo = toKobo(budget);
+      if (budgetKobo === null) {
+        return res.status(400).json({ message: 'Budget must be a non-negative amount in naira.' });
+      }
+    }
+
     const request = await prisma.serviceRequest.create({
       data: {
         studentId,
-        school,
+        schoolId: req.user.schoolId,
         category,
         description,
         location,
-        budget: budget || null,
+        budget: budgetKobo,
         scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
         status: 'PENDING',
       },
       select: {
         id: true,
-        school: true,
+        schoolId: true,
         category: true,
         description: true,
         location: true,
@@ -36,7 +57,6 @@ exports.createServiceRequest = async (req, res) => {
           select: {
             name: true,
             phone: true,
-            school: true,
           },
         },
       },
@@ -62,38 +82,43 @@ exports.getMyRequests = async (req, res) => {
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
 
-    const requests = await prisma.serviceRequest.findMany({
-      where,
-      select: {
-        id: true,
-        category: true,
-        description: true,
-        location: true,
-        status: true,
-        price: true,
-        createdAt: true,
-        artisan: {
-          select: {
-            id: true,
-            name: true,
-            phone: true,
+    const [requests, total] = await Promise.all([
+      prisma.serviceRequest.findMany({
+        where,
+        select: {
+          id: true,
+          category: true,
+          description: true,
+          location: true,
+          status: true,
+          price: true,
+          budget: true,
+          createdAt: true,
+          artisan: {
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+            },
+          },
+          review: {
+            select: {
+              id: true,
+              rating: true,
+            },
           },
         },
-        review: {
-          select: {
-            id: true,
-            rating: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-      skip: (currentPage - 1) * pageLimit,
-      take: pageLimit,
-    });
+        orderBy: { createdAt: 'desc' },
+        skip: (currentPage - 1) * pageLimit,
+        take: pageLimit,
+      }),
+      prisma.serviceRequest.count({ where }),
+    ]);
 
     res.json({
       message: 'Requests retrieved successfully',
       data: requests,
+      meta: { page: currentPage, limit: pageLimit, total },
     });
   } catch (error) {
     res.status(500).json({ message: 'Error retrieving requests', error: error.message });
@@ -102,9 +127,7 @@ exports.getMyRequests = async (req, res) => {
 
 exports.getArtisanRequests = async (req, res) => {
   try {
-    const artisan = await prisma.artisan.findFirst({
-      where: { userId: req.user.id },
-    });
+    const artisan = await loadArtisanProfile(req.user.id);
 
     if (!artisan) {
       return res.status(403).json({ message: 'You are not registered as an artisan.' });
@@ -114,8 +137,11 @@ exports.getArtisanRequests = async (req, res) => {
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
 
+    const schoolIds = artisan.schools.map((school) => school.id);
+
     const where = {
-      school: { in: artisan.schools },
+      schoolId: { in: schoolIds },
+      OR: [{ artisanId: artisan.id }, { artisanId: null }],
     };
 
     if (status) {
@@ -124,38 +150,36 @@ exports.getArtisanRequests = async (req, res) => {
       where.status = { in: ['PENDING', 'ACCEPTED'] };
     }
 
-    where.OR = [
-      { artisanId: artisan.id },
-      { artisanId: null },
-    ];
-
-    const requests = await prisma.serviceRequest.findMany({
-      where,
-      select: {
-        id: true,
-        school: true,
-        category: true,
-        description: true,
-        location: true,
-        budget: true,
-        status: true,
-        createdAt: true,
-        student: {
-          select: {
-            name: true,
-            phone: true,
-            school: true,
+    const [requests, total] = await Promise.all([
+      prisma.serviceRequest.findMany({
+        where,
+        select: {
+          id: true,
+          schoolId: true,
+          category: true,
+          description: true,
+          location: true,
+          budget: true,
+          status: true,
+          createdAt: true,
+          student: {
+            select: {
+              name: true,
+              phone: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-      skip: (currentPage - 1) * pageLimit,
-      take: pageLimit,
-    });
+        orderBy: { createdAt: 'desc' },
+        skip: (currentPage - 1) * pageLimit,
+        take: pageLimit,
+      }),
+      prisma.serviceRequest.count({ where }),
+    ]);
 
     res.json({
       message: 'Artisan requests retrieved successfully',
       data: requests,
+      meta: { page: currentPage, limit: pageLimit, total },
     });
   } catch (error) {
     res.status(500).json({ message: 'Error retrieving artisan requests', error: error.message });
@@ -165,20 +189,41 @@ exports.getArtisanRequests = async (req, res) => {
 exports.acceptRequest = async (req, res) => {
   try {
     const { id } = req.params;
-    const artisan = await prisma.artisan.findFirst({
-      where: { userId: req.user.id },
-    });
+    const artisan = await loadArtisanProfile(req.user.id);
 
     if (!artisan) {
       return res.status(403).json({ message: 'You are not registered as an artisan.' });
     }
 
-    const request = await prisma.serviceRequest.update({
+    const request = await prisma.serviceRequest.findUnique({
       where: { id },
-      data: {
-        artisanId: artisan.id,
-        status: 'ACCEPTED',
-      },
+      select: { id: true, schoolId: true, status: true, artisanId: true },
+    });
+
+    if (!request) {
+      return res.status(404).json({ message: 'Request not found.' });
+    }
+
+    const servesSchool = artisan.schools.some((school) => school.id === request.schoolId);
+    if (!servesSchool) {
+      return res.status(403).json({ message: 'This request is not in a school you serve.' });
+    }
+
+    if (request.status !== 'PENDING' || request.artisanId) {
+      return res.status(409).json({ message: 'This request has already been taken.' });
+    }
+
+    const { count } = await prisma.serviceRequest.updateMany({
+      where: { id, status: 'PENDING', artisanId: null },
+      data: { artisanId: artisan.id, status: 'ACCEPTED' },
+    });
+
+    if (count === 0) {
+      return res.status(409).json({ message: 'This request has already been taken.' });
+    }
+
+    const updated = await prisma.serviceRequest.findUnique({
+      where: { id },
       select: {
         id: true,
         status: true,
@@ -194,7 +239,7 @@ exports.acceptRequest = async (req, res) => {
 
     res.json({
       message: 'Request accepted. Contact the student to arrange details.',
-      data: request,
+      data: updated,
     });
   } catch (error) {
     res.status(500).json({ message: 'Error accepting request', error: error.message });
@@ -204,22 +249,24 @@ exports.acceptRequest = async (req, res) => {
 exports.startWork = async (req, res) => {
   try {
     const { id } = req.params;
-    const artisan = await prisma.artisan.findFirst({
-      where: { userId: req.user.id },
-    });
+    const artisan = await loadArtisanProfile(req.user.id);
 
-    const request = await prisma.serviceRequest.findFirst({
-      where: { id, artisanId: artisan?.id },
-    });
-
-    if (!request) {
-      return res.status(403).json({ message: 'You can only update your own requests.' });
+    if (!artisan) {
+      return res.status(403).json({ message: 'You are not registered as an artisan.' });
     }
 
-    const updated = await prisma.serviceRequest.update({
-      where: { id },
+    const { count } = await prisma.serviceRequest.updateMany({
+      where: { id, artisanId: artisan.id, status: 'ACCEPTED' },
       data: { status: 'IN_PROGRESS' },
     });
+
+    if (count === 0) {
+      return res
+        .status(409)
+        .json({ message: 'Only accepted requests you own can be started.' });
+    }
+
+    const updated = await prisma.serviceRequest.findUnique({ where: { id } });
 
     res.json({
       message: 'Work started.',
@@ -234,23 +281,40 @@ exports.completeRequest = async (req, res) => {
   try {
     const { id } = req.params;
     const { price } = req.body;
-    const artisan = await prisma.artisan.findFirst({
-      where: { userId: req.user.id },
-    });
+    const artisan = await loadArtisanProfile(req.user.id);
+
+    if (!artisan) {
+      return res.status(403).json({ message: 'You are not registered as an artisan.' });
+    }
 
     const request = await prisma.serviceRequest.findFirst({
-      where: { id, artisanId: artisan?.id },
+      where: { id, artisanId: artisan.id },
+      select: { id: true, status: true, price: true },
     });
 
     if (!request) {
       return res.status(403).json({ message: 'You can only complete your own requests.' });
     }
 
+    if (request.status !== 'IN_PROGRESS') {
+      return res
+        .status(409)
+        .json({ message: 'Only requests that are in progress can be completed.' });
+    }
+
+    let priceKobo = request.price;
+    if (price !== undefined && price !== null && price !== '') {
+      priceKobo = toKobo(price);
+      if (priceKobo === null) {
+        return res.status(400).json({ message: 'Price must be a non-negative amount in naira.' });
+      }
+    }
+
     const updated = await prisma.serviceRequest.update({
       where: { id },
       data: {
         status: 'COMPLETED',
-        price: price || request.price,
+        price: priceKobo,
         completedAt: new Date(),
       },
       select: {
@@ -275,24 +339,19 @@ exports.completeRequest = async (req, res) => {
 exports.cancelRequest = async (req, res) => {
   try {
     const { id } = req.params;
-    const userId = req.user.id;
 
-    const request = await prisma.serviceRequest.findFirst({
-      where: {
-        id,
-        studentId: userId,
-        status: 'PENDING',
-      },
-    });
-
-    if (!request) {
-      return res.status(403).json({ message: 'You can only cancel your own pending requests.' });
-    }
-
-    const updated = await prisma.serviceRequest.update({
-      where: { id },
+    const { count } = await prisma.serviceRequest.updateMany({
+      where: { id, studentId: req.user.id, status: 'PENDING' },
       data: { status: 'CANCELLED' },
     });
+
+    if (count === 0) {
+      return res
+        .status(403)
+        .json({ message: 'You can only cancel your own pending requests.' });
+    }
+
+    const updated = await prisma.serviceRequest.findUnique({ where: { id } });
 
     res.json({
       message: 'Request cancelled.',
@@ -307,13 +366,12 @@ exports.getRequestById = async (req, res) => {
   try {
     const { id } = req.params;
     const userId = req.user.id;
-    const userRole = req.user.role;
 
     const request = await prisma.serviceRequest.findUnique({
       where: { id },
       select: {
         id: true,
-        school: true,
+        schoolId: true,
         category: true,
         description: true,
         location: true,
@@ -323,17 +381,18 @@ exports.getRequestById = async (req, res) => {
         scheduledAt: true,
         completedAt: true,
         createdAt: true,
+        studentId: true,
         student: {
           select: {
             id: true,
             name: true,
             phone: true,
-            school: true,
           },
         },
         artisan: {
           select: {
             id: true,
+            userId: true,
             name: true,
             phone: true,
             skills: true,
@@ -353,11 +412,10 @@ exports.getRequestById = async (req, res) => {
       return res.status(404).json({ message: 'Request not found.' });
     }
 
-    const isAuthorized = 
-      request.student.id === userId ||
-      request.artisan?.id === userId ||
-      userRole === 'ADMIN' ||
-      userRole === 'SUPER_ADMIN';
+    const isAuthorized =
+      request.studentId === userId ||
+      request.artisan?.userId === userId ||
+      isAdmin(req.user);
 
     if (!isAuthorized) {
       return res.status(403).json({ message: 'Not authorized to view this request.' });

@@ -2,7 +2,7 @@ exports.createProject = async (req, res) => {
   try {
     const { title, description, courseCode, department, maxMembers, skillsNeeded, deadline } = req.body;
     const ownerId = req.user.id;
-    const school = req.user.school;
+    const schoolId = req.user.schoolId;
 
     if (!title || !description || !courseCode || !department || !maxMembers) {
       return res.status(400).json({ message: 'Title, description, course code, department, and max members are required.' });
@@ -18,7 +18,7 @@ exports.createProject = async (req, res) => {
         description,
         courseCode: courseCode.toUpperCase(),
         department,
-        school,
+        schoolId,
         maxMembers: parseInt(maxMembers),
         skillsNeeded: skillsNeeded || [],
         deadline: deadline ? new Date(deadline) : null,
@@ -37,7 +37,8 @@ exports.createProject = async (req, res) => {
         owner: {
           select: {
             name: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
           },
         },
       },
@@ -63,14 +64,14 @@ exports.createProject = async (req, res) => {
 exports.searchProjects = async (req, res) => {
   try {
     const { courseCode, department, skills, page, limit } = req.query;
-    const studentSchool = req.user?.school;
+    const studentSchool = req.user?.schoolId;
 
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
     const skip = (currentPage - 1) * pageLimit;
 
     const where = {
-      school: studentSchool,
+      schoolId: studentSchool,
       status: 'OPEN',
     };
 
@@ -112,7 +113,8 @@ exports.searchProjects = async (req, res) => {
           owner: {
             select: {
               name: true,
-              school: true,
+              school: { select: { id: true, name: true, shortName: true } },
+              schoolId: true,
             },
           },
           _count: {
@@ -153,7 +155,8 @@ exports.getProjectById = async (req, res) => {
         description: true,
         courseCode: true,
         department: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         maxMembers: true,
         skillsNeeded: true,
         deadline: true,
@@ -164,7 +167,8 @@ exports.getProjectById = async (req, res) => {
             id: true,
             name: true,
             phone: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
             department: true,
           },
         },
@@ -204,7 +208,7 @@ exports.getProjectById = async (req, res) => {
       return res.status(404).json({ message: 'Project not found.' });
     }
 
-    if (project.school !== req.user.school && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+    if (project.schoolId !== req.user.schoolId && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ message: 'This project is not available for your school.' });
     }
 
@@ -242,7 +246,7 @@ exports.applyToProject = async (req, res) => {
       return res.status(400).json({ message: 'This project is no longer accepting applications.' });
     }
 
-    if (project.school !== req.user.school) {
+    if (project.schoolId !== req.user.schoolId) {
       return res.status(403).json({ message: 'This project is not available for your school.' });
     }
 

@@ -1,15 +1,18 @@
+const { toKobo } = require('../utils/money');
+
 exports.createAccommodation = async (req, res) => {
   try {
     const { title, description, price, pricePeriod, location, address, type, amenities, landlordName, landlordPhone } = req.body;
     const listedById = req.user.id;
-    const school = req.user.school;
+    const schoolId = req.user.schoolId;
 
     if (!title || !price || !location || !type || !landlordName || !landlordPhone) {
       return res.status(400).json({ message: 'Title, price, location, type, landlord name, and landlord phone are required.' });
     }
 
-    if (parseFloat(price) <= 0) {
-      return res.status(400).json({ message: 'Price must be greater than zero.' });
+    const priceKobo = toKobo(price);
+    if (!priceKobo) {
+      return res.status(400).json({ message: 'Price must be a positive amount in naira.' });
     }
 
     const validTypes = ['self_contain', 'single_room', 'shared_room', 'flat', 'hostel'];
@@ -23,7 +26,7 @@ exports.createAccommodation = async (req, res) => {
       data: {
         title,
         description: description || null,
-        price: parseFloat(price),
+        price: priceKobo,
         pricePeriod: pricePeriod || 'year',
         location,
         address: address || null,
@@ -32,7 +35,7 @@ exports.createAccommodation = async (req, res) => {
         images,
         landlordName,
         landlordPhone,
-        school,
+        schoolId,
         listedById,
         isVerified: false,
         isAvailable: true,
@@ -49,7 +52,8 @@ exports.createAccommodation = async (req, res) => {
         landlordPhone: true,
         isVerified: true,
         isAvailable: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         createdAt: true,
       },
     });
@@ -66,14 +70,14 @@ exports.createAccommodation = async (req, res) => {
 exports.searchAccommodations = async (req, res) => {
   try {
     const { location, type, minPrice, maxPrice, page, limit } = req.query;
-    const studentSchool = req.user?.school;
+    const studentSchool = req.user?.schoolId;
 
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
     const skip = (currentPage - 1) * pageLimit;
 
     const where = {
-      school: studentSchool,
+      schoolId: studentSchool,
       isVerified: true,
       isAvailable: true,
     };
@@ -89,8 +93,20 @@ exports.searchAccommodations = async (req, res) => {
 
     if (minPrice || maxPrice) {
       where.price = {};
-      if (minPrice) where.price.gte = parseFloat(minPrice);
-      if (maxPrice) where.price.lte = parseFloat(maxPrice);
+      if (minPrice) {
+        const minKobo = toKobo(minPrice);
+        if (minKobo === null) {
+          return res.status(400).json({ message: 'minPrice must be a non-negative amount.' });
+        }
+        where.price.gte = minKobo;
+      }
+      if (maxPrice) {
+        const maxKobo = toKobo(maxPrice);
+        if (maxKobo === null) {
+          return res.status(400).json({ message: 'maxPrice must be a non-negative amount.' });
+        }
+        where.price.lte = maxKobo;
+      }
     }
 
     const [accommodations, total] = await Promise.all([
@@ -153,13 +169,15 @@ exports.getAccommodationById = async (req, res) => {
         landlordPhone: true,
         isVerified: true,
         isAvailable: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         createdAt: true,
         listedBy: {
           select: {
             name: true,
             phone: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
           },
         },
       },
@@ -169,7 +187,7 @@ exports.getAccommodationById = async (req, res) => {
       return res.status(404).json({ message: 'Accommodation not found.' });
     }
 
-    if (accommodation.school !== req.user.school && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+    if (accommodation.schoolId !== req.user.schoolId && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ message: 'This accommodation is not available for your school.' });
     }
 
@@ -311,7 +329,7 @@ exports.createInquiry = async (req, res) => {
       return res.status(400).json({ message: 'This accommodation is no longer available.' });
     }
 
-    if (accommodation.school !== req.user.school) {
+    if (accommodation.schoolId !== req.user.schoolId) {
       return res.status(403).json({ message: 'This accommodation is not available for your school.' });
     }
 
@@ -431,7 +449,8 @@ exports.getListingInquiries = async (req, res) => {
           select: {
             name: true,
             phone: true,
-            school: true,
+            school: { select: { id: true, name: true, shortName: true } },
+            schoolId: true,
             department: true,
           },
         },
@@ -500,7 +519,8 @@ exports.getPendingAccommodations = async (req, res) => {
         images: true,
         landlordName: true,
         landlordPhone: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         createdAt: true,
         listedBy: {
           select: {

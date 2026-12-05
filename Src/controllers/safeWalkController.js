@@ -2,7 +2,7 @@ exports.createWalk = async (req, res) => {
   try {
     const { fromLocation, toLocation, departureTime, maxWalkers } = req.body;
     const creatorId = req.user.id;
-    const school = req.user.school;
+    const schoolId = req.user.schoolId;
 
     if (!fromLocation || !toLocation || !departureTime) {
       return res.status(400).json({ message: 'From location, to location, and departure time are required.' });
@@ -10,7 +10,7 @@ exports.createWalk = async (req, res) => {
 
     const walk = await prisma.safeWalk.create({
       data: {
-        school,
+        schoolId,
         fromLocation,
         toLocation,
         departureTime: new Date(departureTime),
@@ -54,14 +54,14 @@ exports.createWalk = async (req, res) => {
 exports.searchWalks = async (req, res) => {
   try {
     const { fromLocation, toLocation, page, limit } = req.query;
-    const studentSchool = req.user?.school;
+    const studentSchool = req.user?.schoolId;
 
     const currentPage = parseInt(page) || 1;
     const pageLimit = parseInt(limit) || 20;
     const skip = (currentPage - 1) * pageLimit;
 
     const where = {
-      school: studentSchool,
+      schoolId: studentSchool,
       status: 'OPEN',
       departureTime: {
         gte: new Date(),
@@ -132,7 +132,8 @@ exports.getWalkById = async (req, res) => {
       where: { id },
       select: {
         id: true,
-        school: true,
+        school: { select: { id: true, name: true, shortName: true } },
+        schoolId: true,
         fromLocation: true,
         toLocation: true,
         departureTime: true,
@@ -165,7 +166,7 @@ exports.getWalkById = async (req, res) => {
       return res.status(404).json({ message: 'SafeWalk not found.' });
     }
 
-    if (walk.school !== req.user.school && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
+    if (walk.schoolId !== req.user.schoolId && req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       return res.status(403).json({ message: 'This SafeWalk is not available for your school.' });
     }
 
@@ -198,7 +199,7 @@ exports.joinWalk = async (req, res) => {
       return res.status(400).json({ message: 'This SafeWalk is no longer accepting walkers.' });
     }
 
-    if (walk.school !== req.user.school) {
+    if (walk.schoolId !== req.user.schoolId) {
       return res.status(403).json({ message: 'This SafeWalk is not available for your school.' });
     }
 
