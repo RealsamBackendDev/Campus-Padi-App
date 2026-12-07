@@ -1,3 +1,5 @@
+const { toKobo } = require('../utils/money');
+
 const CONDITIONS = ['NEW', 'USED', 'FAIRLY_USED'];
 const STATUSES = ['AVAILABLE', 'RESERVED', 'SOLD'];
 
@@ -14,7 +16,7 @@ exports.createListing = async (req, res) => {
       return res.status(400).json({ message: 'Condition must be NEW, USED, or FAIRLY_USED.' });
     }
 
-    const amount = Number(price);
+    const amount = toKobo(price);
     if (!amount || amount <= 0) {
       return res.status(400).json({ message: 'Price must be a positive number.' });
     }
@@ -50,7 +52,7 @@ exports.getListings = async (req, res) => {
 
     if (category) where.category = category;
     if (condition && CONDITIONS.includes(condition)) where.condition = condition;
-    if (maxPrice) where.price = { lte: Number(maxPrice) };
+    if (maxPrice) where.price = { lte: toKobo(maxPrice) };
 
     if (search) {
       where.OR = [
