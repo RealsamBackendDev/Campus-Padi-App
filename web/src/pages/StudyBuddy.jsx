@@ -10,6 +10,7 @@ import {
   getStudyHistory,
 } from '../services/api';
 import { getSchoolTheme } from '../config/schools';
+import { AlertTriangle, BookOpen, PenTool } from 'lucide-react';
 
 export default function StudyBuddy() {
   const { user } = useAuth();
@@ -89,7 +90,7 @@ export default function StudyBuddy() {
       if (err.response?.status === 429) {
         setUsage((u) => ({ ...u, used: u.limit }));
       }
-      setChat((c) => [...c, { role: 'ai', text: `⚠️ ${msg}`, sources: [] }]);
+      setChat((c) => [...c, { role: 'ai', text: msg, sources: [] }]);
     } finally {
       setAsking(false);
     }
@@ -167,7 +168,7 @@ export default function StudyBuddy() {
               mode === 'study' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600'
             }`}
           >
-            📖 Study Mode
+            <BookOpen size={14} className="inline mr-1" /> Study Mode
           </button>
           <button
             onClick={() => setMode('assignment')}
@@ -175,7 +176,7 @@ export default function StudyBuddy() {
               mode === 'assignment' ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-600'
             }`}
           >
-            ✍️ Assignment Mode
+            <PenTool size={14} className="inline mr-1" /> Assignment Mode
           </button>
         </div>
 

@@ -1,22 +1,39 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { SCHOOLS } from '../config/schools';
+import { getSchools } from '../services/api';
+import { Eye, EyeOff } from 'lucide-react';
 
 export default function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
+  const [schools, setSchools] = useState([]);
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({
     name: '',
     phone: '',
     password: '',
-    school: 'UI',
+    school: '',
     department: '',
     studentId: '',
   });
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    getSchools({ limit: 200 })
+      .then((res) => {
+        const list = (res.data?.data || []).slice().sort((a, b) => {
+          const ai = /ibadan/i.test(a.city || '') ? 0 : 1;
+          const bi = /ibadan/i.test(b.city || '') ? 0 : 1;
+          if (ai !== bi) return ai - bi;
+          return (a.name || '').localeCompare(b.name || '');
+        });
+        setSchools(list);
+        if (list.length && !form.school) setForm((f) => ({ ...f, school: list[0].id }));
+      })
+      .catch(() => {});
+  }, []);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -89,7 +106,7 @@ export default function Register() {
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
               >
-                {showPassword ? '🙈' : '👁️'}
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
           </div>
@@ -100,10 +117,12 @@ export default function Register() {
               name="school"
               value={form.school}
               onChange={handleChange}
+              required
               className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
             >
-              {Object.entries(SCHOOLS).map(([key, school]) => (
-                <option key={key} value={key}>{school.label}</option>
+              <option value="" disabled>Select your school</option>
+              {schools.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
           </div>

@@ -8,6 +8,7 @@ import {
   completeRequest,
 } from '../services/api';
 import { getSchoolTheme } from '../config/schools';
+import { Star, MapPin, User } from 'lucide-react';
 
 const STATUS_STYLES = {
   PENDING: 'bg-yellow-100 text-yellow-800',
@@ -105,7 +106,7 @@ export default function ArtisanDashboard() {
           </span>
           <h1 className="text-2xl font-bold text-gray-900">Artisan Dashboard</h1>
           <p className="text-sm text-gray-500">
-            ★ {user?.artisanProfile?.rating?.toFixed(1)} rating
+            <Star size={14} className="inline mr-1 text-amber-500 fill-amber-500" /> {user?.artisanProfile?.rating?.toFixed(1)} rating
           </p>
         </div>
         <Link to="/app" className="text-sm font-medium" style={{ color: theme.primary }}>
@@ -138,7 +139,7 @@ export default function ArtisanDashboard() {
                         <h3 className="font-bold text-gray-900 capitalize">{request.category}</h3>
                         <p className="text-sm text-gray-600 mt-1">{request.description}</p>
                         <p className="text-sm text-gray-500 mt-2">
-                          📍 {request.location} · 👤 {request.student.name} ({request.student.phone})
+                          <MapPin size={14} className="inline mr-1" /> {request.location} · <User size={14} className="inline mr-1" /> {request.student.name} ({request.student.phone})
                         </p>
                         {request.budget != null && (
                           <p className="text-sm mt-1 font-medium">Budget: ₦{request.budget}</p>
@@ -173,7 +174,7 @@ export default function ArtisanDashboard() {
                         <h3 className="font-bold text-gray-900 capitalize">{request.category}</h3>
                         <p className="text-sm text-gray-600 mt-1">{request.description}</p>
                         <p className="text-sm text-gray-500 mt-2">
-                          👤 {request.student.name} · {request.student.phone}
+                          <User size={14} className="inline mr-1" /> {request.student.name} · {request.student.phone}
                         </p>
                       </div>
                       <span className={`text-xs font-bold rounded-full px-3 py-1 whitespace-nowrap ${STATUS_STYLES[request.status]}`}>

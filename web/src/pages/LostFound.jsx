@@ -8,6 +8,7 @@ import {
   deleteLostFoundItem,
 } from '../services/api';
 import { getSchoolTheme } from '../config/schools';
+import { MapPin, Frown, CheckCircle } from 'lucide-react';
 
 export default function LostFound() {
   const { user } = useAuth();
@@ -126,7 +127,7 @@ export default function LostFound() {
               filter === f ? 'bg-gray-900 text-white' : 'bg-white border border-gray-200 text-gray-700'
             }`}
           >
-            {f === 'ALL' ? 'All' : f === 'LOST' ? '😢 Lost' : '🎉 Found'}
+            {f === 'ALL' ? 'All' : f === 'LOST' ? (<><Frown size={14} className="inline mr-1" />Lost</>) : (<><CheckCircle size={14} className="inline mr-1" />Found</>)}
           </button>
         ))}
       </div>
@@ -166,8 +167,8 @@ export default function LostFound() {
                 </span>
               </div>
               {item.description && <p className="text-sm text-gray-600 mt-1">{item.description}</p>}
-              <p className="text-sm text-gray-500 mt-2">
-                📍 {item.location} · {item.user?.name} · {new Date(item.createdAt).toLocaleDateString()}
+              <p className="text-sm text-gray-500 mt-2 flex items-center gap-1">
+                <MapPin size={14} /> {item.location} · {item.user?.name} · {new Date(item.createdAt).toLocaleDateString()}
               </p>
               <div className="flex flex-wrap gap-3 mt-3">
                 <a

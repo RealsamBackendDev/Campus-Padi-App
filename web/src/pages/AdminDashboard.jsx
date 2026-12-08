@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { Star, PartyPopper, MapPin } from 'lucide-react';
 import {
   getDashboardStats,
   getAllArtisans,
@@ -198,7 +199,7 @@ export default function AdminDashboard() {
               </div>
             </div>
             <div className="bg-white rounded-2xl border border-gray-100 p-5">
-              <div className="text-3xl font-bold text-amber-500">★ {stats.reviews.averageRating.toFixed(1)}</div>
+              <div className="text-3xl font-bold text-amber-500 flex items-center gap-1"><Star size={28} className="fill-amber-500" /> {stats.reviews.averageRating.toFixed(1)}</div>
               <div className="text-sm text-gray-500">{stats.reviews.total} reviews</div>
             </div>
           </div>
@@ -224,7 +225,7 @@ export default function AdminDashboard() {
         <div className="space-y-3">
           {artisans.length === 0 && (
             <p className="text-center text-gray-500 py-10 bg-white rounded-2xl border border-gray-100">
-              No artisans waiting for verification. 🎉
+              <span className="flex items-center justify-center gap-2"><PartyPopper size={18} /> No artisans waiting for verification.</span>
             </p>
           )}
           {artisans.map((a) => (
@@ -232,7 +233,7 @@ export default function AdminDashboard() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="font-bold text-gray-900">{a.name}</h3>
-                  <p className="text-sm text-gray-500">{a.phone} · 📍 {a.location}</p>
+                  <p className="text-sm text-gray-500 flex items-center gap-1">{a.phone} · <MapPin size={14} /> {a.location}</p>
                   <p className="text-sm text-gray-500">Serves: {a.schools.join(', ')}</p>
                   <div className="flex flex-wrap gap-2 mt-2">
                     {a.skills.map((s) => (
@@ -260,7 +261,7 @@ export default function AdminDashboard() {
         <div className="space-y-3">
           {items.length === 0 && (
             <p className="text-center text-gray-500 py-10 bg-white rounded-2xl border border-gray-100">
-              Nothing pending in this queue. 🎉
+              <span className="flex items-center justify-center gap-2"><PartyPopper size={18} /> Nothing pending in this queue.</span>
             </p>
           )}
           {items.map((item) => (

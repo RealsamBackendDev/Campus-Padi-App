@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { registerArtisan, uploadVerificationDoc } from '../services/api';
-import { SCHOOLS } from '../config/schools';
+import { registerArtisan, uploadVerificationDoc, getSchools } from '../services/api';
+import { PartyPopper } from 'lucide-react';
 
 export default function RegisterArtisan() {
   const { user } = useAuth();
@@ -14,7 +14,20 @@ export default function RegisterArtisan() {
     address: '',
     bio: '',
   });
-  const [schools, setSchools] = useState([user?.school || 'UI']);
+  const [availableSchools, setAvailableSchools] = useState([]);
+  const [schools, setSchools] = useState([]);
+
+  useEffect(() => {
+    getSchools({ limit: 200 })
+      .then((res) => {
+        const list = res.data?.data || [];
+        setAvailableSchools(list);
+        const userSchoolId = user?.school?.id || user?.schoolId;
+        if (userSchoolId) setSchools([userSchoolId]);
+        else if (list.length) setSchools([list[0].id]);
+      })
+      .catch(() => {});
+  }, [user]);
   const [document, setDocument] = useState(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -86,7 +99,7 @@ export default function RegisterArtisan() {
   if (done) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center">
-        <div className="text-5xl mb-4">🎉</div>
+        <div className="text-5xl mb-4 flex justify-center text-green-600"><PartyPopper size={56} /></div>
         <h1 className="text-xl font-bold text-gray-900 mb-2">Application received!</h1>
         <p className="text-gray-600">
           Our team will verify your details. Once approved, you'll start receiving
@@ -146,14 +159,14 @@ export default function RegisterArtisan() {
         <div>
           <label className="block text-sm font-medium mb-2">Which schools do you serve?</label>
           <div className="space-y-2">
-            {Object.entries(SCHOOLS).map(([key, school]) => (
-              <label key={key} className="flex items-center gap-2 text-sm">
+            {availableSchools.map((school) => (
+              <label key={school.id} className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
-                  checked={schools.includes(key)}
-                  onChange={() => toggleSchool(key)}
+                  checked={schools.includes(school.id)}
+                  onChange={() => toggleSchool(school.id)}
                 />
-                {school.label}
+                {school.name}
               </label>
             ))}
           </div>

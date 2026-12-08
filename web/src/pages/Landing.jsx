@@ -1,17 +1,36 @@
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { SCHOOLS } from '../config/schools';
+import { getSchools } from '../services/api';
+import { getSchoolTheme, SCHOOLS } from '../config/schools';
+import { Wrench, UtensilsCrossed, BookOpen, Shield, Home, Users } from 'lucide-react';
 
 const FEATURES = [
-  { icon: '🔧', title: 'Verified Artisans', text: 'Plumbers, electricians, and repairers vetted by students on your campus.' },
-  { icon: '🍲', title: 'Campus Food', text: 'Order from campus bukas and canteens without the queue.' },
-  { icon: '📚', title: 'Course Materials', text: 'Past questions and notes from seniors who actually passed.' },
-  { icon: '🛡️', title: 'SafeWalk', text: 'Never walk home alone at night. Find walking buddies on your route.' },
-  { icon: '🏠', title: 'Hostel Listings', text: 'Verified rooms near campus. No agent fraud.' },
-  { icon: '🤝', title: 'Project Groups', text: 'Find teammates by skill and get rated for your contribution.' },
+  { icon: Wrench, title: 'Verified Artisans', text: 'Plumbers, electricians, and repairers vetted by students on your campus.' },
+  { icon: UtensilsCrossed, title: 'Campus Food', text: 'Order from campus bukas and canteens without the queue.' },
+  { icon: BookOpen, title: 'Course Materials', text: 'Past questions and notes from seniors who actually passed.' },
+  { icon: Shield, title: 'SafeWalk', text: 'Never walk home alone at night. Find walking buddies on your route.' },
+  { icon: Home, title: 'Hostel Listings', text: 'Verified rooms near campus. No agent fraud.' },
+  { icon: Users, title: 'Project Groups', text: 'Find teammates by skill and get rated for your contribution.' },
 ];
 
 export default function Landing() {
   const navigate = useNavigate();
+  const [schools, setSchools] = useState([]);
+
+  useEffect(() => {
+    getSchools({ limit: 200 })
+      .then((res) => {
+        const list = res.data?.data || [];
+        list.sort((a, b) => {
+          const ai = /ibadan/i.test(a.city || '') ? 0 : 1;
+          const bi = /ibadan/i.test(b.city || '') ? 0 : 1;
+          if (ai !== bi) return ai - bi;
+          return (a.name || '').localeCompare(b.name || '');
+        });
+        setSchools(list);
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <div className="min-h-screen bg-white">
@@ -60,17 +79,20 @@ export default function Landing() {
       <section className="px-6 py-12 max-w-5xl mx-auto">
         <h2 className="text-2xl font-bold text-center mb-8">Pick your campus</h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {Object.entries(SCHOOLS).map(([key, school]) => (
-            <button
-              key={key}
-              onClick={() => navigate('/register')}
-              className="rounded-2xl p-6 text-white text-left"
-              style={{ backgroundColor: school.primary }}
-            >
-              <div className="text-2xl font-bold">{school.short}</div>
-              <div className="text-sm opacity-90 mt-1">{school.label}</div>
-            </button>
-          ))}
+          {(schools.length ? schools : Object.entries(SCHOOLS).map(([key, s]) => ({ id: key, name: s.label, shortName: key }))).slice(0, 8).map((school) => {
+            const theme = getSchoolTheme(school);
+            return (
+              <button
+                key={school.id}
+                onClick={() => navigate('/register')}
+                className="rounded-2xl p-6 text-white text-left"
+                style={{ backgroundColor: theme.primary }}
+              >
+                <div className="text-2xl font-bold">{theme.short || school.shortName}</div>
+                <div className="text-sm opacity-90 mt-1">{school.name}</div>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -79,7 +101,7 @@ export default function Landing() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {FEATURES.map((f) => (
             <div key={f.title} className="bg-gray-50 rounded-2xl p-6">
-              <div className="text-3xl mb-3">{f.icon}</div>
+              <div className="text-3xl mb-3 text-gray-700"><f.icon size={32} /></div>
               <h3 className="font-bold text-lg mb-1">{f.title}</h3>
               <p className="text-sm text-gray-600">{f.text}</p>
             </div>
@@ -88,7 +110,7 @@ export default function Landing() {
       </section>
 
       <footer className="text-center text-sm text-gray-500 py-8">
-        CampusPadi — Made in Ibadan 🇳🇬
+        CampusPadi — Made in Ibadan
       </footer>
     </div>
   );

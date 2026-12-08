@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { searchArtisans, createServiceRequest } from '../services/api';
 import { getSchoolTheme } from '../config/schools';
+import { MapPin, Star } from 'lucide-react';
 
 export default function ArtisanSearch() {
   const { user, logout } = useAuth();
@@ -186,10 +187,10 @@ export default function ArtisanSearch() {
             <div className="flex items-start justify-between">
               <div>
                 <h3 className="font-bold text-lg text-gray-900">{artisan.name}</h3>
-                <p className="text-sm text-gray-500">📍 {artisan.location}</p>
+                <p className="text-sm text-gray-500 flex items-center gap-1"><MapPin size={14} /> {artisan.location}</p>
               </div>
               <div className="text-right">
-                <div className="text-amber-500 font-bold">★ {artisan.rating.toFixed(1)}</div>
+                <div className="text-amber-500 font-bold flex items-center gap-1"><Star size={14} className="fill-amber-500" /> {artisan.rating.toFixed(1)}</div>
                 <div className="text-xs text-gray-400">{artisan.reviewCount} reviews</div>
               </div>
             </div>

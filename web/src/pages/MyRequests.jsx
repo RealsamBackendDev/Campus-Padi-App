@@ -10,6 +10,7 @@ import {
   disputePrice,
 } from '../services/api';
 import { getSchoolTheme } from '../config/schools';
+import { MapPin, Star } from 'lucide-react';
 
 const STATUS_STYLES = {
   PENDING: 'bg-yellow-100 text-yellow-800',
@@ -120,7 +121,7 @@ export default function MyRequests() {
               <div>
                 <h3 className="font-bold text-gray-900 capitalize">{request.category}</h3>
                 <p className="text-sm text-gray-600 mt-1">{request.description}</p>
-                <p className="text-sm text-gray-500 mt-2">📍 {request.location}</p>
+                <p className="text-sm text-gray-500 mt-2 flex items-center gap-1"><MapPin size={14} /> {request.location}</p>
                 {request.artisan && (
                   <p className="text-sm mt-2">
                     <span className="text-gray-500">Artisan:</span>{' '}
@@ -206,7 +207,7 @@ export default function MyRequests() {
 
               {request.status === 'COMPLETED' && request.review && (
                 <span className="text-sm text-amber-500 self-center">
-                  ★ You rated {request.review.rating}/5
+                  <Star size={14} className="inline mr-1 text-amber-500 fill-amber-500" /> You rated {request.review.rating}/5
                 </span>
               )}
             </div>
@@ -238,7 +239,7 @@ export default function MyRequests() {
                         n <= rating ? 'text-amber-400' : 'text-gray-300'
                       }`}
                     >
-                      ★
+                      <Star size={20} className="text-amber-400 fill-amber-400" />
                     </button>
                   ))}
                 </div>

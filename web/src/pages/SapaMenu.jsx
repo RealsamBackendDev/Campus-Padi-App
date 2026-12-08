@@ -9,6 +9,7 @@ import {
   updateFoodOrderStatus,
 } from '../services/api';
 import { getSchoolTheme } from '../config/schools';
+import { MapPin, UtensilsCrossed } from 'lucide-react';
 
 const ORDER_STATUS_STYLES = {
   PENDING: 'bg-yellow-100 text-yellow-800',
@@ -113,7 +114,7 @@ export default function SapaMenu() {
         totalPrice: cartTotal,
         items: cartItems.map((i) => ({ menuItemId: i.id, quantity: i.quantity, price: i.price })),
       });
-      setNotice('Order placed! The vendor will confirm shortly. Pay on pickup. 💵');
+      setNotice('Order placed! The vendor will confirm shortly. Pay on pickup.');
       setCart({});
       setPickupLocation('');
       setSelectedVendor(null);
@@ -140,7 +141,7 @@ export default function SapaMenu() {
     <div className="max-w-3xl mx-auto px-4 py-6">
       <div className="mb-4">
         <Link to="/app" className="text-sm" style={{ color: theme.primary }}>← Back</Link>
-        <h1 className="text-2xl font-bold text-gray-900 mt-1">🍲 Sapa Menu</h1>
+        <h1 className="text-2xl font-bold text-gray-900 mt-1 flex items-center gap-2"><UtensilsCrossed size={24} /> Sapa Menu</h1>
         <p className="text-sm text-gray-500">Good food, small money. Order from campus vendors.</p>
       </div>
 
@@ -190,7 +191,7 @@ export default function SapaMenu() {
                     <span className="text-xs font-bold text-gray-400">Closed</span>
                   )}
                 </div>
-                <p className="text-sm text-gray-500 mt-1">📍 {vendor.location}</p>
+                <p className="text-sm text-gray-500 mt-1 flex items-center gap-1"><MapPin size={14} /> {vendor.location}</p>
                 {vendor.description && (
                   <p className="text-sm text-gray-600 mt-2">{vendor.description}</p>
                 )}
@@ -228,8 +229,8 @@ export default function SapaMenu() {
                   {item.imageUrl ? (
                     <img src={item.imageUrl} alt={item.name} className="w-16 h-16 rounded-xl object-cover flex-shrink-0" />
                   ) : (
-                    <div className="w-16 h-16 rounded-xl bg-gray-100 flex items-center justify-center text-2xl flex-shrink-0">
-                      🍛
+                    <div className="w-16 h-16 rounded-xl bg-gray-100 flex items-center justify-center text-2xl flex-shrink-0 text-gray-400">
+                      <UtensilsCrossed size={28} />
                     </div>
                   )}
                   <div className="flex-1">
@@ -294,7 +295,7 @@ export default function SapaMenu() {
                 {placing ? 'Placing order...' : `Place Order — ₦${cartTotal}`}
               </button>
               <p className="text-xs text-gray-400 mt-2 text-center">
-                Pay on pickup. Sapa-friendly prices only. 🤝
+                Pay on pickup. Sapa-friendly prices only.
               </p>
             </div>
           )}
@@ -316,7 +317,7 @@ export default function SapaMenu() {
                     {order.vendor?.name || 'Vendor'}
                   </h3>
                   <p className="text-sm text-gray-500 mt-1">
-                    📍 Pickup: {order.pickupLocation || '—'}
+                    <MapPin size={14} className="inline mr-1" /> Pickup: {order.pickupLocation || '—'}
                   </p>
                   <p className="text-sm text-gray-500">
                     {new Date(order.createdAt).toLocaleString()}

@@ -8,6 +8,7 @@ import {
   deleteListing,
 } from '../services/api';
 import { getSchoolTheme } from '../config/schools';
+import { AlertTriangle, Package, MapPin } from 'lucide-react';
 
 const CATEGORIES = ['Books', 'Electronics', 'Fashion', 'Furniture', 'Kitchen', 'Others'];
 const CONDITIONS = ['NEW', 'USED', 'FAIRLY_USED'];
@@ -135,7 +136,7 @@ export default function Marketplace() {
       </div>
 
       <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-xl p-3 mb-4 text-sm flex gap-2">
-        <span>⚠️</span>
+        <span><AlertTriangle size={16} /></span>
         <span>
           <b>Safety first:</b> Never send money or pay ahead before seeing the item
           physically. Meet in a public place on campus and inspect the item before paying.
@@ -206,8 +207,8 @@ export default function Marketplace() {
                 className="w-full h-40 object-cover"
               />
             ) : (
-              <div className="w-full h-40 bg-gray-100 flex items-center justify-center text-4xl">
-                📦
+              <div className="w-full h-40 bg-gray-100 flex items-center justify-center text-4xl text-gray-400">
+                <Package size={48} />
               </div>
             )}
             <div className="p-4">
@@ -224,8 +225,8 @@ export default function Marketplace() {
               <p className="text-lg font-bold mt-1" style={{ color: theme.primary }}>
                 ₦{item.price}
               </p>
-              <p className="text-sm text-gray-500">
-                📍 {item.location} · {item.user?.name}
+              <p className="text-sm text-gray-500 flex items-center gap-1">
+                <MapPin size={14} /> {item.location} · {item.user?.name}
               </p>
               {item.status === 'RESERVED' && (
                 <p className="text-xs text-yellow-600 font-medium mt-1">Reserved</p>
@@ -303,9 +304,10 @@ export default function Marketplace() {
               </button>
             </div>
 
-            <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-lg p-3 mb-4 text-xs">
-              ⚠️ Buyers have been warned never to pay before seeing items. Be ready to
-              meet on campus for inspection.
+            <div className="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-lg p-3 mb-4 text-xs flex gap-2">
+              <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
+              <span>Buyers have been warned never to pay before seeing items. Be ready to
+              meet on campus for inspection.</span>
             </div>
 
             {formError && (

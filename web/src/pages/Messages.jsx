@@ -8,6 +8,7 @@ import {
   sendListingMessage,
 } from '../services/api';
 import { getSchoolTheme } from '../config/schools';
+import { Paperclip } from 'lucide-react';
 
 export default function Messages() {
   const { requestId, listingId } = useParams();
@@ -119,7 +120,7 @@ export default function Messages() {
                       mine ? 'text-white' : 'text-blue-600'
                     }`}
                   >
-                    📎 {m.fileName || 'Attachment'}
+                    <Paperclip size={14} className="inline mr-1" /> {m.fileName || 'Attachment'}
                   </a>
                 )}
                 <div
@@ -143,7 +144,7 @@ export default function Messages() {
         <div className="flex-1">
           {file && (
             <div className="text-xs text-gray-600 bg-gray-100 rounded-lg px-3 py-1 mb-1 inline-flex items-center gap-2">
-              📎 {file.name}
+              <Paperclip size={14} className="inline mr-1" /> {file.name}
               <button
                 type="button"
                 onClick={() => setFile(null)}
@@ -166,7 +167,7 @@ export default function Messages() {
           className="cursor-pointer text-gray-500 hover:text-gray-700 text-xl pb-2"
           title="Attach file"
         >
-          📎
+          <Paperclip size={18} />
           <input
             type="file"
             className="hidden"

@@ -34,6 +34,7 @@ api.interceptors.response.use(
 export const register = (data) => api.post('/auth/register', data);
 export const login = (data) => api.post('/auth/login', data);
 export const getProfile = () => api.get('/auth/profile');
+export const getSchools = (params) => api.get('/schools', { params });
 
 export const updateProfile = (data) => api.patch('/students/profile', data);
 export const uploadProfileImage = (file) => {
